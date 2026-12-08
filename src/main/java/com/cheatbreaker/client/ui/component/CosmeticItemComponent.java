@@ -22,6 +22,10 @@ public class CosmeticItemComponent extends SettingComponent {
    public static ResourceLocation star21Png = new ResourceLocation("client/icons/star-21.png");
    public Cosmetic cosmetic;
    public static ResourceLocation starFilled21Png = new ResourceLocation("client/icons/star-filled-21.png");
+   private String formattedName;
+   private float formattedWidth = -1.0F;
+   private String lastName;
+   private final String displayName;
 
    public String formatText(String str) {
       CustomFontRenderer playRegular16 = CheatBreaker.getInstance().getFontManager().playRegular16;
@@ -41,6 +45,7 @@ public class CosmeticItemComponent extends SettingComponent {
       super(f);
       this.height = 30;
       this.cosmetic = cosmetic;
+      this.displayName = cosmetic.getName().replace("_", " ");
    }
 
    public boolean isFlag() {
@@ -63,10 +68,16 @@ public class CosmeticItemComponent extends SettingComponent {
          RenderUtils.drawSquareTextureViaRenderEngine(this.cosmetic.getThumbnail(), 8.0F, this.x + 20, this.y + 7);
       }
 
+      if (this.formattedName == null || this.formattedWidth != this.width || !this.displayName.equals(this.lastName)) {
+         this.formattedName = this.formatText(this.displayName);
+         this.formattedWidth = this.width;
+         this.lastName = this.displayName;
+      }
+
       CheatBreaker.getInstance()
          .getFontManager()
          .playRegular16
-         .drawString(this.formatText(this.cosmetic.getName().replace("_", " ")), this.x + 42, this.y + this.height / 2 - 5, -1342177281);
+         .drawString(this.formattedName, this.x + 42, this.y + this.height / 2 - 5, -1342177281);
       if (this.flag || flag) {
          GlStateManager.color(1.0F, 1.0F, 1.0F, this.flag ? 1.0F : 0.35F);
          RenderUtils.drawSquareTextureViaRenderEngine(this.flag ? starFilled21Png : star21Png, 4.0F, this.x + this.width - 14, this.y + this.height / 2 - 4);
@@ -156,7 +167,11 @@ public class CosmeticItemComponent extends SettingComponent {
             RecentCosmeticsManager.markRecent(this.cosmetic);
          }
 
-         CheatBreaker.getInstance().getPlayerassetsCheatbreakerNet().sendCosmeticSettings();
+         if (CheatBreaker.getInstance().getPlayerassetsCheatbreakerNet() != null) {
+            CheatBreaker.getInstance().getPlayerassetsCheatbreakerNet().sendCosmeticSettings();
+         }
+
+         CheatBreaker.getInstance().getCosmeticsManager().saveLocalCosmetics();
       }
    }
 

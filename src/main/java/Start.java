@@ -5,6 +5,7 @@ import optifine.Utils.OS;
 
 public class Start {
    public static void main(String[] strs) {
+      System.out.println("[OCB-PATCH] build 2026-12-08-8 (LWJGL OpenAL) loaded (isAndroid=" + net.minecraft.util.Util.isAndroid() + ")");
       if (OperatingSystemDetector.getOS() == OS.MACOS) {
          System.setProperty("apple.awt.application.name", "CheatBreaker 1.8.9");
       }

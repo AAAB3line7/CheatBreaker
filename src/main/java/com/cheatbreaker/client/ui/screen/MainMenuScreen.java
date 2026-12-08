@@ -97,7 +97,8 @@ public class MainMenuScreen extends LogoMenuScreen {
       super.updateScreen();
       this.singleplayer.setEnabled(CheatBreaker.getInstance().isWebsocketConnected() || CheatBreaker.isOfflineMode());
       this.multiplayer.setEnabled(CheatBreaker.getInstance().isWebsocketConnected() || CheatBreaker.isOfflineMode());
-      this.cosmetics.setEnabled(CheatBreaker.getInstance().isWebsocketConnected());
+      // Local cosmetics work without the server, so the tab must stay clickable even when the websocket is down.
+      this.cosmetics.setEnabled(true);
       this.discordLinkButton.setEnabled(CheatBreaker.getInstance().isWebsocketConnected());
       if (!CheatBreaker.getInstance().isWebsocketConnected() && !CheatBreaker.isOfflineMode()) {
          if (CheatBreaker.getInstance().getPlayerassetsCheatbreakerNet().isOpen()) {

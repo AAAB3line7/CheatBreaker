@@ -409,20 +409,22 @@ public class RenderUtils {
       GlStateManager.disableTexture2D();
       GL11.glEnable(2848);
       Tessellator instance = Tessellator.getInstance();
+      WorldRenderer worldRenderer = instance.getWorldRenderer();
+      // One batched draw instead of one begin/draw per 0.5 degree segment.
+      worldRenderer.begin(7, DefaultVertexFormats.POSITION);
 
       for (double d7 = d5; d7 < d6; d7 += 0.5) {
          double d8 = d7 * Math.PI / 180.0;
          double d9 = (d7 - 1.0) * Math.PI / 180.0;
          double[] doubles = new double[]{FastTrig.cos(d8) * d3, -FastTrig.sin(d8) * d3, FastTrig.cos(d9) * d3, -FastTrig.sin(d9) * d3};
          double[] doubles2 = new double[]{FastTrig.cos(d8) * d4, -FastTrig.sin(d8) * d4, FastTrig.cos(d9) * d4, -FastTrig.sin(d9) * d4};
-         WorldRenderer worldRenderer = instance.getWorldRenderer();
-         worldRenderer.begin(7, DefaultVertexFormats.POSITION);
          worldRenderer.pos(d + doubles2[0], d2 + doubles2[1], 0.0).endVertex();
          worldRenderer.pos(d + doubles2[2], d2 + doubles2[3], 0.0).endVertex();
          worldRenderer.pos(d + doubles[2], d2 + doubles[3], 0.0).endVertex();
          worldRenderer.pos(d + doubles[0], d2 + doubles[1], 0.0).endVertex();
-         instance.draw();
       }
+
+      instance.draw();
 
       GlStateManager.enableTexture2D();
       GlStateManager.disableBlend();
@@ -451,20 +453,22 @@ public class RenderUtils {
       GL11.glEnable(2848);
       d5 = (d5 + n) % n;
       Tessellator instance = Tessellator.getInstance();
+      WorldRenderer worldRenderer = instance.getWorldRenderer();
+      // Batch the entire ring into a single draw call (previously one per degree).
+      worldRenderer.begin(7, DefaultVertexFormats.POSITION);
 
       for (double d7 = 360.0 / n * d5; d7 < 360.0 / n * (d5 + d6); d7++) {
          double d8 = d7 * Math.PI / 180.0;
          double d9 = (d7 - 1.0) * Math.PI / 180.0;
          double[] doubles = new double[]{FastTrig.cos(d8) * d3, -FastTrig.sin(d8) * d3, FastTrig.cos(d9) * d3, -FastTrig.sin(d9) * d3};
          double[] doubles2 = new double[]{FastTrig.cos(d8) * d4, -FastTrig.sin(d8) * d4, FastTrig.cos(d9) * d4, -FastTrig.sin(d9) * d4};
-         WorldRenderer worldRenderer = instance.getWorldRenderer();
-         worldRenderer.begin(7, DefaultVertexFormats.POSITION);
          worldRenderer.pos(d + doubles2[0], d2 + doubles2[1], 0.0).endVertex();
          worldRenderer.pos(d + doubles2[2], d2 + doubles2[3], 0.0).endVertex();
          worldRenderer.pos(d + doubles[2], d2 + doubles[3], 0.0).endVertex();
          worldRenderer.pos(d + doubles[0], d2 + doubles[1], 0.0).endVertex();
-         instance.draw();
       }
+
+      instance.draw();
 
       GlStateManager.enableTexture2D();
       GlStateManager.disableBlend();

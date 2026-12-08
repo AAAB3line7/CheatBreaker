@@ -47,6 +47,9 @@ public class InitializationScreen extends UIScreen {
          GL11.glDisable(2896);
          GL11.glDisable(2912);
          GL11.glDisable(2929);
+         // Cosmetics/emote initialization may leave the active texture unit on the
+         // lightmap or a custom unit; all 2D GUI drawing expects GL_TEXTURE0.
+         GlStateManager.setActiveTexture(33984);
          GL11.glEnable(3553);
          GL11.glEnable(3008);
       } catch (RuntimeException e) {
@@ -57,7 +60,13 @@ public class InitializationScreen extends UIScreen {
       float f3 = 27.0F;
       float f4 = f / 2.0F - f3;
       float f5 = f2 / 2.0F - f3;
+      GlStateManager.setActiveTexture(33984);
+      GlStateManager.enableTexture2D();
       GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+      // TextureMap/resource loading during startup can invalidate the cached GL texture id
+      // for the logo (visible as the icon vanishing on the Cosmetics phase). Drop it so
+      // bindTexture re-uploads a fresh one for every loading-screen frame.
+      this.mc.getTextureManager().deleteTexture(this.logo108Png);
       RenderUtils.drawSquareTexture(this.logo108Png, f3, f4, f5);
    }
 
@@ -116,6 +125,11 @@ public class InitializationScreen extends UIScreen {
          this.intValue2 = this.intValue + 1;
       }
 
+      this.redraw();
+   }
+
+   /** Redraw the loading screen with the current phase/progress. */
+   public void redraw() {
       this.drawScreenScaled(0.0F, 0.0F);
    }
 }

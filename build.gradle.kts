@@ -45,6 +45,11 @@ tasks.jar {
     manifest {
         attributes("Main-Class" to "Start")
     }
+    // Shade the LWJGL OpenAL sound backend into the main jar so the single deliverable jar
+    // works without changing the version JSON / libraries folder on an existing install.
+    from(zipTree(file("libs/librarylwjglopenal-20100824.jar"))) {
+        include("paulscode/sound/libraries/**")
+    }
 }
 
 tasks.test {

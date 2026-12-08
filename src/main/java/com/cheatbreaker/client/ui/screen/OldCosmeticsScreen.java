@@ -21,7 +21,8 @@ public class OldCosmeticsScreen extends LegacyMainMenuScreen {
    @Override
    public void drawScreen(int n, int n2, float f) {
       super.drawScreen(n, n2, f);
-      if (!CheatBreaker.getInstance().isWebsocketConnected()) {
+      // Local cosmetics do not need the websocket; only show the connection notice when there is nothing to display at all.
+      if (!CheatBreaker.getInstance().isWebsocketConnected() && this.list.isEmpty()) {
          ClientValidator.process(this.width / 2, this.height / 2 - 10);
       } else {
          RenderUtils.drawRoundedRectFilledPrecise(this.width / 2 - 80, this.height / 2 - 78, this.width / 2 + 80, this.height / 2 + 100, 14.0, -1342177281);

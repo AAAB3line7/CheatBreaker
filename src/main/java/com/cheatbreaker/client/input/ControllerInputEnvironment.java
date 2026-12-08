@@ -15,6 +15,8 @@ public class ControllerInputEnvironment extends ControllerEnvironment {
    public Collection<String> stringList = new ArrayList<>();
    public ArrayList<Controller> controllerList;
    public static Logger logger = LogManager.getLogger("Input Controller Environment");
+   /** Plugins that failed to load (e.g. missing native library); never retry them, otherwise every poll reprints a stack trace. */
+   public static final java.util.Set<String> failedPlugins = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
    public void process(Controller[] controllers) {
       this.controllerList.addAll(Arrays.asList(controllers));
@@ -79,7 +81,7 @@ public class ControllerInputEnvironment extends ControllerEnvironment {
 
          for (String str : (Iterable<String>)list) {
             try {
-               if (!this.stringList.contains(str)) {
+               if (!this.stringList.contains(str) && !failedPlugins.contains(str)) {
                   logger.info("Loading: {}", str);
                   Class forName = Class.forName(str);
                   ControllerEnvironment newInstance = (ControllerEnvironment)forName.getDeclaredConstructor().newInstance();
@@ -87,6 +89,7 @@ public class ControllerInputEnvironment extends ControllerEnvironment {
                   this.stringList.add(newInstance.getClass().getName());
                }
             } catch (Exception e) {
+               failedPlugins.add(str);
                logger.error("Could not load class {}", str, e);
             }
          }
@@ -94,7 +97,9 @@ public class ControllerInputEnvironment extends ControllerEnvironment {
 
       if (this.controllerList.isEmpty()) {
          logger.warn("Could not find any controllers");
-         CheatBreaker.getInstance().getKeybindSettings().rawMouseInput.changeValue(false);
+         if (CheatBreaker.getInstance().getKeybindSettings().rawMouseInput.getBooleanValue()) {
+            CheatBreaker.getInstance().getKeybindSettings().rawMouseInput.changeValue(false);
+         }
       }
 
       return this.controllerList.toArray(new Controller[0]);

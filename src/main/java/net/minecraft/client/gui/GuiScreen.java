@@ -59,6 +59,7 @@ import net.minecraft.stats.StatList;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
+import net.minecraft.util.Util;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -391,8 +392,14 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
       this.width = width;
       this.height = height;
       this.buttonList.clear();
+      long t0 = System.currentTimeMillis();
       this.initGui();
+      long t1 = System.currentTimeMillis();
       this.run2();
+      long t2 = System.currentTimeMillis();
+      if (Util.isAndroid() && (t1 - t0 > 20 || t2 - t1 > 20)) {
+         System.out.println("[OCB-TIMING] setWorldAndResolution " + this.getClass().getSimpleName() + " init=" + (t1 - t0) + "ms run2=" + (t2 - t1) + "ms");
+      }
    }
 
    public void setGuiSize(int w, int h) {

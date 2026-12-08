@@ -17,6 +17,8 @@ public class Cosmetic {
    public CosmeticType cosmeticType;
    public float scale;
    public boolean equipped;
+   /** True for cosmetics that ship with the client (see LocalCosmetics), false for server ones. */
+   public boolean local;
    public ResourceLocation texture;
    public ResourceLocation thumbnail;
 

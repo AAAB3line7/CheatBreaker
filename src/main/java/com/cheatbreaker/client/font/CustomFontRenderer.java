@@ -110,8 +110,9 @@ public class CustomFontRenderer extends AbstractFontRenderer {
    }
 
    public float drawCenteredStringWithShadow(String str, float f, float f2, int n) {
-      this.renderString(str, f - this.getStringWidth(str) / 2 + 1.0, f2 + 1.0, n, true);
-      return this.drawString(str, f - this.getStringWidth(str) / 2, f2, n);
+      float width = this.getStringWidth(str);
+      this.renderString(str, f - width / 2 + 1.0, f2 + 1.0, n, true);
+      return this.drawString(str, f - width / 2, f2, n);
    }
 
    public float renderString(String str, double d, double d2, int n, boolean flag) {
@@ -149,13 +150,23 @@ public class CustomFontRenderer extends AbstractFontRenderer {
          GL11.glBlendFunc(770, 771);
          GlStateManager.color((n >> 16 & 0xFF) / 255.0F, (n >> 8 & 0xFF) / 255.0F, (n & 0xFF) / 255.0F, f);
          int n2 = str.length();
+         // Batch consecutive glyphs from the same glyph sheet/texture into one glBegin.
+         // Color codes, texture switches and line decorations flush the batch first.
+         boolean batchOpen = false;
          GlStateManager.enableTexture2D();
-         int glGetInteger = GL11.glGetInteger(32873);
+         // glGetInteger(GL_TEXTURE_BINDING_2D) is a synchronous driver query on every string
+         // draw; GlStateManager already tracks the bound texture in Java.
+         int glGetInteger = GlStateManager.getBoundTexture();
          GL11.glBindTexture(3553, this.dynamicTexture.getGlTextureId());
 
          for (int i = 0; i < n2; i++) {
             char charAt = str.charAt(i);
             if (charAt == 167 && i < n2) {
+               if (batchOpen) {
+                  GL11.glEnd();
+                  batchOpen = false;
+               }
+
                int n3 = 21;
 
                try {
@@ -170,10 +181,10 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                   } else if (n3 == 17) {
                      flag3 = true;
                      if (flag4) {
-                        GL11.glBindTexture(3553, this.boldItalicTexture.getGlTextureId());
+                        GL11.glBindTexture(3553, this.getBoldItalicTexture().getGlTextureId());
                         glyphs = this.boldItalicGlyphs;
                      } else {
-                        GL11.glBindTexture(3553, this.boldTexture.getGlTextureId());
+                        GL11.glBindTexture(3553, this.getBoldTexture().getGlTextureId());
                         glyphs = this.boldGlyphs;
                      }
                   } else if (n3 == 18) {
@@ -183,10 +194,10 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                   } else if (n3 == 20) {
                      flag4 = true;
                      if (flag3) {
-                        GL11.glBindTexture(3553, this.boldItalicTexture.getGlTextureId());
+                        GL11.glBindTexture(3553, this.getBoldItalicTexture().getGlTextureId());
                         glyphs = this.boldItalicGlyphs;
                      } else {
-                        GL11.glBindTexture(3553, this.italicTexture.getGlTextureId());
+                        GL11.glBindTexture(3553, this.getItalicTexture().getGlTextureId());
                         glyphs = this.italicGlyphs;
                      }
                   } else if (n3 == 21) {
@@ -221,19 +232,30 @@ public class CustomFontRenderer extends AbstractFontRenderer {
 
                i++;
             } else if (charAt < glyphs.length && charAt >= 0) {
-               GL11.glBegin(4);
-               this.drawGlyph(glyphs, charAt, (float)d, (float)d2 + 6.0F);
-               GL11.glEnd();
-               if (flag5) {
-                  this.drawLine(d, d2 + glyphs[charAt].height / 2, d + glyphs[charAt].width - 8.0, d2 + glyphs[charAt].height / 2, 1.0F);
+               if (!batchOpen) {
+                  GL11.glBegin(4);
+                  batchOpen = true;
                }
 
-               if (flag6) {
-                  this.drawLine(d, d2 + glyphs[charAt].height - 2.0, d + glyphs[charAt].width - 8.0, d2 + glyphs[charAt].height - 2.0, 1.0F);
+               this.drawGlyph(glyphs, charAt, (float)d, (float)d2 + 6.0F);
+               if (flag5 || flag6) {
+                  GL11.glEnd();
+                  batchOpen = false;
+                  if (flag5) {
+                     this.drawLine(d, d2 + glyphs[charAt].height / 2, d + glyphs[charAt].width - 8.0, d2 + glyphs[charAt].height / 2, 1.0F);
+                  }
+
+                  if (flag6) {
+                     this.drawLine(d, d2 + glyphs[charAt].height - 2.0, d + glyphs[charAt].width - 8.0, d2 + glyphs[charAt].height - 2.0, 1.0F);
+                  }
                }
 
                d += glyphs[charAt].width - 8 + this.charSpacing;
             }
+         }
+
+         if (batchOpen) {
+            GL11.glEnd();
          }
 
          GlStateManager.disableBlend();
@@ -348,10 +370,38 @@ public class CustomFontRenderer extends AbstractFontRenderer {
       return Math.max(renderString, this.renderString(str, d, d2, n, false));
    }
 
+   /**
+    * Bold/italic glyph sheets are large (1048x1048 each). Most UI strings never use them,
+    * so create them on first use instead of uploading ~200 MB of extra textures at startup.
+    */
+   public DynamicTexture getBoldTexture() {
+      if (this.boldTexture == null) {
+         this.boldTexture = this.createTexture(this.font.deriveFont(1), this.antialiasing, this.fractionalMetrics, this.boldGlyphs);
+      }
+
+      return this.boldTexture;
+   }
+
+   public DynamicTexture getItalicTexture() {
+      if (this.italicTexture == null) {
+         this.italicTexture = this.createTexture(this.font.deriveFont(2), this.antialiasing, this.fractionalMetrics, this.italicGlyphs);
+      }
+
+      return this.italicTexture;
+   }
+
+   public DynamicTexture getBoldItalicTexture() {
+      if (this.boldItalicTexture == null) {
+         this.boldItalicTexture = this.createTexture(this.font.deriveFont(3), this.antialiasing, this.fractionalMetrics, this.boldItalicGlyphs);
+      }
+
+      return this.boldItalicTexture;
+   }
+
    public void reloadTextures() {
-      this.boldTexture = this.createTexture(this.font.deriveFont(1), this.antialiasing, this.fractionalMetrics, this.boldGlyphs);
-      this.italicTexture = this.createTexture(this.font.deriveFont(2), this.antialiasing, this.fractionalMetrics, this.italicGlyphs);
-      this.boldItalicTexture = this.createTexture(this.font.deriveFont(3), this.antialiasing, this.fractionalMetrics, this.boldItalicGlyphs);
+      this.boldTexture = null;
+      this.italicTexture = null;
+      this.boldItalicTexture = null;
    }
 
    public String trimStringToWidth(String str, double d) {
@@ -413,9 +463,13 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                flag2 = false;
             } else if (indexOf == 17) {
                flag = true;
+               this.getBoldTexture();
+               this.getBoldItalicTexture();
                glyphs = flag2 ? this.boldItalicGlyphs : this.boldGlyphs;
             } else if (indexOf == 20) {
                flag2 = true;
+               this.getItalicTexture();
+               this.getBoldItalicTexture();
                glyphs = flag ? this.boldItalicGlyphs : this.italicGlyphs;
             } else if (indexOf == 21) {
                flag = false;

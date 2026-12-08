@@ -48,9 +48,11 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
 import net.minecraft.client.settings.GameSettings;
+import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.client.shader.ShaderGroup;
 import net.minecraft.client.shader.ShaderLinkHelper;
 import net.minecraft.crash.CrashReport;
+import net.minecraft.util.Util;
 import net.minecraft.crash.CrashReportCategory;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.Entity;
@@ -129,6 +131,13 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    public boolean renderHand = true;
    public boolean drawBlockOutline = true;
    public long prevFrameTime = Minecraft.getSystemTime();
+   // Android: while a GUI is open the 3D world is re-rendered at most every
+   // WORLD_CACHE_INTERVAL_MS and reused from this FBO in between. The HUD and the
+   // screen itself are still drawn every frame.
+   private static final long WORLD_CACHE_INTERVAL_MS = 250L;
+   private Framebuffer worldCacheFbo;
+   private long worldCacheTime;
+   private boolean worldCacheValid;
    public float[] rainXCoords = new float[1024];
    public float smoothCamYaw;
    public float smoothCamPitch;
@@ -1014,10 +1023,34 @@ public class EntityRenderer implements IResourceManagerReloadListener {
       return duration > 200 ? 1.0F : 0.7F + MathHelper.sin((duration - partialTicks) * (float) Math.PI * 0.2F) * 0.3F;
    }
 
+   private void captureWorldCache() {
+      int width = this.mc.displayWidth;
+      int height = this.mc.displayHeight;
+      if (this.worldCacheFbo == null || this.worldCacheFbo.framebufferWidth != width || this.worldCacheFbo.framebufferHeight != height) {
+         if (this.worldCacheFbo != null) {
+            this.worldCacheFbo.deleteFramebuffer();
+         }
+
+         this.worldCacheFbo = new Framebuffer(width, height, false);
+      }
+
+      this.worldCacheFbo.bindFramebuffer(false);
+      this.mc.getFramebuffer().framebufferRender(width, height);
+      this.mc.getFramebuffer().bindFramebuffer(false);
+      GlStateManager.disableColorMaterial();
+      this.setupOverlayRendering();
+   }
+
+   private void drawWorldCache() {
+      this.worldCacheFbo.framebufferRender(this.mc.displayWidth, this.mc.displayHeight);
+      GlStateManager.disableColorMaterial();
+      this.setupOverlayRendering();
+   }
+
    public void updateCameraAndRender(float partialTicks, long nanoTime) {
       Config.renderPartialTicks = partialTicks;
       this.frameInit();
-      boolean isActive = Display.isActive();
+      boolean isActive = this.mc.isWindowActive();
       if (!isActive && this.mc.gameSettings.pauseOnLostFocus && (!this.mc.gameSettings.touchscreen || !Mouse.isButtonDown(1))) {
          if (Minecraft.getSystemTime() - this.prevFrameTime > 500L) {
             this.mc.displayInGameMenu();
@@ -1089,8 +1122,37 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             min = Math.max(min, 60);
             long l = System.nanoTime() - nanoTime;
             long max = Math.max(1000000000 / min / 4 - l, 0L);
-            this.renderWorld(partialTicks, System.nanoTime() + max);
-            if (OpenGlHelper.shadersSupported) {
+            long worldRenderStart = Util.isAndroid() ? System.currentTimeMillis() : 0L;
+            boolean throttleWorld = Util.isAndroid() && this.mc.currentScreen != null && !(this.mc.currentScreen instanceof GuiDownloadTerrain);
+            if (!throttleWorld) {
+               this.worldCacheValid = false;
+            }
+
+            long nowMs = throttleWorld ? System.currentTimeMillis() : 0L;
+            long cacheInterval = this.mc.isGamePaused ? Long.MAX_VALUE : WORLD_CACHE_INTERVAL_MS;
+            boolean reuseWorld = throttleWorld
+               && OpenGlHelper.isFramebufferEnabled()
+               && this.worldCacheValid
+               && this.worldCacheFbo != null
+               && this.worldCacheFbo.framebufferWidth == this.mc.displayWidth
+               && this.worldCacheFbo.framebufferHeight == this.mc.displayHeight
+               && nowMs - this.worldCacheTime < cacheInterval;
+            if (reuseWorld) {
+               this.drawWorldCache();
+            } else {
+               this.renderWorld(partialTicks, System.nanoTime() + max);
+               if (throttleWorld && OpenGlHelper.isFramebufferEnabled()) {
+                  this.captureWorldCache();
+                  this.worldCacheTime = System.currentTimeMillis();
+                  this.worldCacheValid = true;
+               }
+
+               if (Util.isAndroid() && this.mc.currentScreen != null && System.currentTimeMillis() - worldRenderStart > 100L) {
+                  System.out.println("[OCB-TIMING] renderWorld=" + (System.currentTimeMillis() - worldRenderStart) + "ms");
+               }
+            }
+
+            if (!reuseWorld && OpenGlHelper.shadersSupported) {
                this.mc.renderGlobal.renderEntityOutlineFramebuffer();
                if (this.theShaderGroup != null && this.useShader) {
                   GlStateManager.matrixMode(5890);
@@ -1141,11 +1203,21 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          if (this.mc.currentScreen != null) {
             GlStateManager.clear(256);
 
+            long drawStart = Util.isAndroid() ? System.currentTimeMillis() : 0L;
             try {
                if (Reflector.ForgeHooksClient_drawScreen.exists()) {
                   Reflector.callVoid(Reflector.ForgeHooksClient_drawScreen, this.mc.currentScreen, n, n2, partialTicks);
                } else {
                   this.mc.currentScreen.drawScreen(n, n2, partialTicks);
+               }
+
+               if (Util.isAndroid()) {
+                  long drawElapsed = System.currentTimeMillis() - drawStart;
+                  if (drawElapsed > 50L) {
+                     System.out.println(
+                        "[OCB-TIMING] drawScreen " + this.mc.currentScreen.getClass().getSimpleName() + "=" + drawElapsed + "ms"
+                     );
+                  }
                }
 
                FriendsScreen.getFriendsScreen().renderNotifications();
@@ -1255,7 +1327,12 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          this.mc.setRenderViewEntity(this.mc.thePlayer);
       }
 
-      this.getMouseOver(partialTicks);
+      // runTick() already performs the ray trace for the block outline. While a GUI is
+      // open the outline is not visible, so skip the duplicate trace (doubled on Android).
+      if (!(Util.isAndroid() && this.mc.currentScreen != null)) {
+         this.getMouseOver(partialTicks);
+      }
+
       if (Config.isShaders()) {
          Shaders.beginRender(this.mc, partialTicks, finishTimeNano);
       }
@@ -2189,12 +2266,21 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          IntegratedServer integratedServer = this.mc.getIntegratedServer();
          if (integratedServer != null) {
             boolean isGamePaused = this.mc.isGamePaused();
-            if (!isGamePaused && !(this.mc.currentScreen instanceof GuiDownloadTerrain)) {
+            boolean skipGuiWait = Util.isAndroid() && this.mc.currentScreen != null;
+            if (!isGamePaused && !skipGuiWait && !(this.mc.currentScreen instanceof GuiDownloadTerrain)) {
                if (this.serverWaitTime > 0) {
+                  // On Android the integrated server shares CPU time with the render thread.
+                  // Waiting up to 100ms for it makes the client visibly stutter, so cap the
+                  // adaptive wait to a small slice and keep rendering smoothly.
+                  int waitTime = this.serverWaitTime;
+                  if (Util.isAndroid() && waitTime > 10) {
+                     waitTime = 10;
+                  }
+
                   Lagometer.timerServer.start();
-                  Config.sleep(this.serverWaitTime);
+                  Config.sleep(waitTime);
                   Lagometer.timerServer.end();
-                  this.serverWaitTimeCurrent = this.serverWaitTime;
+                  this.serverWaitTimeCurrent = waitTime;
                }
 
                long l = System.nanoTime() / 1000000L;
@@ -2254,7 +2340,12 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          this.initialized = true;
       }
 
-      Config.checkDisplayMode();
+      // Zalith/Pojav manages the window itself; the per-frame display-mode query is a JNI
+      // call and not meaningful on Android.
+      if (!Util.isAndroid()) {
+         Config.checkDisplayMode();
+      }
+
       WorldClient theWorld = this.mc.theWorld;
       if (theWorld != null) {
          if (Config.getNewRelease() != null) {
@@ -2591,6 +2682,19 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    }
 
    public void run3() {
+      // CheatBreakerNeo only ever keeps one post-processing ShaderGroup alive. OpenCheatBreaker
+      // additionally creates this 4-pass full-screen animblur group every time a GUI opens; on
+      // Android (Mesa/Freedreno at 2400x1080) recompiling it and running 4 blur passes per frame
+      // drops the game to 0 FPS when Esc opens the pause menu. Skip it entirely on Android.
+      if (Util.isAndroid()) {
+         if (this.shaderGroup != null) {
+            this.shaderGroup.deleteShaderGroup();
+            this.shaderGroup = null;
+         }
+
+         return;
+      }
+
       if (OpenGlHelper.isFramebufferEnabled() && OpenGlHelper.shadersSupported) {
          if (this.shaderGroup != null) {
             this.shaderGroup.deleteShaderGroup();

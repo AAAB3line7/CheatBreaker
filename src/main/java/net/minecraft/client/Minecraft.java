@@ -231,6 +231,12 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
    public static byte[] memoryReserve = new byte[10485760];
    public static List<DisplayMode> macDisplayModes = Lists.newArrayList(new DisplayMode[]{new DisplayMode(2560, 1600), new DisplayMode(2880, 1800)});
    public boolean enableGLErrorChecking = true;
+   // Stateless per-frame events are reused to avoid allocations every frame/tick.
+   private final SimpleEvent40 simpleEvent40 = new SimpleEvent40();
+   private final SimpleEvent10 simpleEvent10 = new SimpleEvent10();
+   private final SimpleEvent49 simpleEvent49 = new SimpleEvent49();
+   private final ClientTickEvent clientTickEvent = new ClientTickEvent();
+   private final SimpleEvent37 simpleEvent37 = new SimpleEvent37();
    public boolean connectedToRealms = false;
    public Timer timer = new Timer(20.0F);
    public ServerData currentServerData;
@@ -900,8 +906,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
    }
 
    public void displayGuiScreen(GuiScreen guiScreenIn) {
+      long t0 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
       GuiScreenEvent guiScreenEvent = new GuiScreenEvent(guiScreenIn, this.currentScreen);
       CheatBreaker.getInstance().getEventBus().handleEvent(guiScreenEvent);
+      long t1 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
       if (!guiScreenEvent.isFlag()) {
          if (this.currentScreen != null) {
             if (this.entityRenderer.check()) {
@@ -937,20 +945,39 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
          this.currentScreen = guiScreenIn;
          if (guiScreenIn != null) {
             this.setIngameNotInFocus();
+            long t2 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
             ScaledResolution scaledResolution = new ScaledResolution(this);
             int scaledWidth = scaledResolution.getScaledWidth();
             int scaledHeight = scaledResolution.getScaledHeight();
             guiScreenIn.setWorldAndResolution(this, scaledWidth, scaledHeight);
+            long t3 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
+            if (Util.isAndroid() && t3 - t0 > 20L) {
+               System.out.println(
+                  "[OCB-TIMING] displayGuiScreen " + guiScreenIn.getClass().getSimpleName() + " total=" + (t3 - t0) + "ms event=" + (t1 - t0)
+                     + "ms unfocus=" + (t2 - t1) + "ms setResolution=" + (t3 - t2) + "ms"
+               );
+            }
             this.skipRenderWorld = false;
          } else {
+            long t2 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
             this.mcSoundHandler.resumeSounds();
+            long t3 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
             this.setIngameFocus();
+            long t4 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
+            if (Util.isAndroid() && t4 - t0 > 20L) {
+               System.out.println(
+                  "[OCB-TIMING] closeGuiScreen total=" + (t4 - t0) + "ms event=" + (t1 - t0)
+                     + "ms resumeSounds=" + (t3 - t2) + "ms focus=" + (t4 - t3) + "ms"
+               );
+            }
          }
       }
    }
 
    public void checkGLError(String message) {
-      if (this.enableGLErrorChecking) {
+      // glGetError() is a synchronous driver query; on mobile GL it stalls the pipeline and
+      // this is called twice every frame. Keep desktop diagnostics, skip on Android.
+      if (this.enableGLErrorChecking && !Util.isAndroid()) {
          int glGetError = GL11.glGetError();
          if (glGetError != 0) {
             String gluErrorString = GLU.gluErrorString(glGetError);
@@ -1029,14 +1056,14 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       this.mcProfiler.endSection();
       if (!this.skipRenderWorld) {
          this.mcProfiler.endStartSection("gameRenderer");
-         CheatBreaker.getInstance().getEventBus().handleEvent(new SimpleEvent40());
+         CheatBreaker.getInstance().getEventBus().handleEvent(this.simpleEvent40);
          this.entityRenderer.updateCameraAndRender(this.timer.renderPartialTicks, nanoTime);
-         CheatBreaker.getInstance().getEventBus().handleEvent(new SimpleEvent10());
+         CheatBreaker.getInstance().getEventBus().handleEvent(this.simpleEvent10);
          this.mcProfiler.endSection();
       }
 
       this.mcProfiler.endSection();
-      if (!Display.isActive() && this.fullscreen && CheatBreaker.getInstance().getKeybindSettings().exitFullscreenWhenUnfocused.getBooleanValue()) {
+      if (!this.isWindowActive() && this.fullscreen && CheatBreaker.getInstance().getKeybindSettings().exitFullscreenWhenUnfocused.getBooleanValue()) {
          this.toggleFullscreen();
       }
 
@@ -1059,9 +1086,13 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       this.framebufferMc.framebufferRender(this.displayWidth, this.displayHeight);
       GlStateManager.popMatrix();
       this.mcProfiler.startSection("root");
-      CheatBreaker.getInstance().getEventBus().handleEvent(new SimpleEvent49());
+      CheatBreaker.getInstance().getEventBus().handleEvent(this.simpleEvent49);
       this.updateDisplay();
-      Thread.yield();
+      // On Android the frame thread is already competing for a single big core; yielding
+      // each frame just hands the timeslice away and can cost several ms.
+      if (!Util.isAndroid()) {
+         Thread.yield();
+      }
       this.mcProfiler.startSection("stream");
       this.mcProfiler.startSection("update");
       this.mcProfiler.endStartSection("submit");
@@ -1098,7 +1129,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
 
       if (this.isFramerateLimitBelowMax()
          || (Boolean)CheatBreaker.getInstance().getKeybindSettings().useCustomFpsLimiter.getValue()
-         || !Display.isActive() && (Boolean)CheatBreaker.getInstance().getKeybindSettings().limitWhenGameIsUnfocused.getValue()
+         || !this.isWindowActive() && (Boolean)CheatBreaker.getInstance().getKeybindSettings().limitWhenGameIsUnfocused.getValue()
          || this.theWorld == null && this.currentScreen != null) {
          this.mcProfiler.startSection("fpslimit_wait");
          Display.sync(this.getLimitFramerate());
@@ -1138,7 +1169,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
    public int getLimitFramerate() {
       if (this.theWorld == null && this.currentScreen != null) {
          return CheatBreaker.getInstance().getKeybindSettings().mainMenuFps.getIntValue();
-      } else if (!Display.isActive() && CheatBreaker.getInstance().getKeybindSettings().limitWhenGameIsUnfocused.getBooleanValue()) {
+      } else if (!this.isWindowActive() && CheatBreaker.getInstance().getKeybindSettings().limitWhenGameIsUnfocused.getBooleanValue()) {
          return CheatBreaker.getInstance().getKeybindSettings().unfocusedFps.getIntValue();
       } else if (this.currentScreen instanceof ClientHomeScreen && CheatBreaker.getInstance().getKeybindSettings().limitInPauseMenu.getBooleanValue()) {
          return CheatBreaker.getInstance().getKeybindSettings().pauseMenuFps.getIntValue();
@@ -1308,10 +1339,21 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       this.running = false;
    }
 
+   public boolean isWindowActive() {
+      // On Android the SDL window focus flaps with touch events (Display.isActive() is unreliable),
+      // which caused the pause menu to reopen constantly and the FPS limiter to treat the game as unfocused.
+      return Util.isAndroid() || Display.isActive();
+   }
+
    public void setIngameFocus() {
-      if (Display.isActive() && !this.inGameHasFocus) {
+      if (this.isWindowActive() && !this.inGameHasFocus) {
          this.inGameHasFocus = true;
+         long t0 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
          this.mouseHelper.grabMouseCursor();
+         long t1 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
+         if (Util.isAndroid() && t1 - t0 > 10L) {
+            System.out.println("[OCB-TIMING] grabMouseCursor=" + (t1 - t0) + "ms");
+         }
          this.displayGuiScreen((GuiScreen)null);
          this.leftClickCounter = 10000;
       }
@@ -1319,17 +1361,31 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
 
    public void setIngameNotInFocus() {
       if (this.inGameHasFocus) {
+         long t0 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
          KeyBinding.unPressAllKeys();
+         long t1 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
          this.inGameHasFocus = false;
          this.mouseHelper.ungrabMouseCursor();
+         long t2 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
+         if (Util.isAndroid() && t2 - t0 > 10L) {
+            System.out.println("[OCB-TIMING] unPressKeys=" + (t1 - t0) + "ms ungrabMouseCursor=" + (t2 - t1) + "ms");
+         }
       }
    }
 
    public void displayInGameMenu() {
       if (this.currentScreen == null) {
+         long t0 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
          this.displayGuiScreen(new ClientHomeScreen());
+         long t1 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
          if (this.isSingleplayer() && !this.theIntegratedServer.getPublic()) {
             this.mcSoundHandler.pauseSounds();
+         }
+         if (Util.isAndroid() && System.currentTimeMillis() - t0 > 20L) {
+            System.out.println(
+               "[OCB-TIMING] displayInGameMenu total=" + (System.currentTimeMillis() - t0) + "ms gui=" + (t1 - t0)
+                  + "ms pauseSounds=" + (System.currentTimeMillis() - t1) + "ms"
+            );
          }
       }
    }
@@ -1452,6 +1508,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
    }
 
    public void toggleFullscreen() {
+      long t0 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
       try {
          this.fullscreen = !this.fullscreen;
          if (this.fullscreen) {
@@ -1498,9 +1555,17 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
             this.updateFramebufferSize();
          }
 
+         long t1 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
          Display.setFullscreen(this.fullscreen);
+         long t2 = Util.isAndroid() ? System.currentTimeMillis() : 0L;
          Display.setVSyncEnabled(this.gameSettings.enableVsync);
          this.updateDisplay();
+         if (Util.isAndroid() && System.currentTimeMillis() - t0 > 20L) {
+            System.out.println(
+               "[OCB-TIMING] toggleFullscreen to=" + this.fullscreen + " total=" + (System.currentTimeMillis() - t0)
+                  + "ms beforeSet=" + (t1 - t0) + "ms Display.setFullscreen=" + (t2 - t1) + "ms"
+            );
+         }
       } catch (Exception e) {
          logger.error("Couldn't toggle fullscreen", e);
       }
@@ -1566,7 +1631,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
          this.leftClickCounter = 10000;
       }
 
-      CheatBreaker.getInstance().getEventBus().handleEvent(new ClientTickEvent());
+      CheatBreaker.getInstance().getEventBus().handleEvent(this.clientTickEvent);
       if (this.currentScreen != null) {
          try {
             this.currentScreen.handleInput();
@@ -1856,12 +1921,14 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
          }
 
          this.mcProfiler.endStartSection("gameRenderer");
-         if (!this.isGamePaused) {
+         // updateRenderer() forces a full lightmap re-upload on Android every tick; while a
+         // GUI is open the flicker is not noticeable, so keep the last lightmap instead.
+         if (!this.isGamePaused && !(Util.isAndroid() && this.currentScreen != null)) {
             this.entityRenderer.updateRenderer();
          }
 
          this.mcProfiler.endStartSection("levelRenderer");
-         if (!this.isGamePaused) {
+         if (!this.isGamePaused && !(Util.isAndroid() && this.currentScreen != null)) {
             this.renderGlobal.updateClouds();
          }
 
@@ -1908,7 +1975,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
          }
 
          this.mcProfiler.endStartSection("animateTick");
-         if (!this.isGamePaused && this.theWorld != null) {
+         boolean guiOpenOnAndroid = Util.isAndroid() && this.currentScreen != null;
+         if (!this.isGamePaused && !guiOpenOnAndroid && this.theWorld != null) {
             this.theWorld
                .doVoidFogParticles(
                   MathHelper.floor_double(this.thePlayer.posX), MathHelper.floor_double(this.thePlayer.posY), MathHelper.floor_double(this.thePlayer.posZ)
@@ -1916,7 +1984,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
          }
 
          this.mcProfiler.endStartSection("particles");
-         if (!this.isGamePaused) {
+         if (!this.isGamePaused && !guiOpenOnAndroid) {
             this.effectRenderer.updateEffects();
          }
       } else if (this.myNetworkManager != null) {
@@ -1924,7 +1992,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
          this.myNetworkManager.processReceivedPackets();
       }
 
-      CheatBreaker.getInstance().getEventBus().handleEvent(new SimpleEvent37());
+      CheatBreaker.getInstance().getEventBus().handleEvent(this.simpleEvent37);
       this.mcProfiler.endSection();
       this.systemTime = getSystemTime();
    }
@@ -1990,9 +2058,25 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
             netHandler.cleanup();
          }
 
+         // Drop packets that are still queued from the network threads: they reference the
+         // world that is being unloaded and would otherwise throw NPEs on the client thread.
+         synchronized (this.scheduledTasks) {
+            this.scheduledTasks.clear();
+         }
+
          if (this.theIntegratedServer != null && this.theIntegratedServer.isAnvilFileSet()) {
-            this.theIntegratedServer.initiateShutdown();
+            if (Util.isAndroid()) {
+               // IntegratedServer.initiateShutdown() waits synchronously for a task on the
+               // server thread (Futures.getUnchecked). While the server is saving the world
+               // this blocks the client thread, leaving the pause GUI frozen. On Android just
+               // clear the running flag and let the server shut down on its own thread.
+               this.theIntegratedServer.serverRunning = false;
+            } else {
+               this.theIntegratedServer.initiateShutdown();
+            }
+
             this.theIntegratedServer.setStaticInstance();
+            System.out.println("[OCB-EXIT] integrated server shutdown initiated");
          }
 
          this.theIntegratedServer = null;

@@ -28,6 +28,7 @@ public class ControllerMouseHelper extends MouseHelper {
    public int intValue = 0;
    public int intValue2 = 0;
    public boolean flag = false;
+   public long lastControllerScan = 0L;
    public ScheduledExecutorService scheduledExecutorService;
 
    public void onSimpleEvent28(SimpleEvent28 simpleEvent28) {
@@ -128,19 +129,37 @@ public class ControllerMouseHelper extends MouseHelper {
    }
 
    public void run6() {
+      // Android has no jinput native library and no physical controllers to poll. The
+      // periodic scan only produced "no jinput-linux64" / "Could not find any controllers"
+      // spam every five seconds, so skip it entirely.
+      if (net.minecraft.util.Util.isAndroid()) {
+         return;
+      }
+
       if (!this.flag) {
+         long now = System.currentTimeMillis();
+         // Do not rescan on every poll tick: when no controller can be found this used to spam the log thousands of times per second.
+         if (now - this.lastControllerScan < 5000L) {
+            return;
+         }
+
+         this.lastControllerScan = now;
          this.flag = true;
-         this.controllerInputEnvironment = new ControllerInputEnvironment();
-         this.controllerInputEnvironment.run();
-         this.abstractControllerSet = Arrays.stream(this.controllerInputEnvironment.getControllers())
-            .filter(controller -> controller instanceof Mouse || controller instanceof WinTabDevice)
-            .map(AbstractController.class::cast)
-            .collect(Collectors.toSet());
-         CheatBreaker.getInstance()
-            .getKeybindSettings()
-            .usedMouse
-            .setStringValues(Stream.concat(Stream.of("ALL"), this.abstractControllerSet.stream().map(AbstractController::getName)).toArray(String[]::new));
-         this.flag = false;
+
+         try {
+            this.controllerInputEnvironment = new ControllerInputEnvironment();
+            this.controllerInputEnvironment.run();
+            this.abstractControllerSet = Arrays.stream(this.controllerInputEnvironment.getControllers())
+               .filter(controller -> controller instanceof Mouse || controller instanceof WinTabDevice)
+               .map(AbstractController.class::cast)
+               .collect(Collectors.toSet());
+            CheatBreaker.getInstance()
+               .getKeybindSettings()
+               .usedMouse
+               .setStringValues(Stream.concat(Stream.of("ALL"), this.abstractControllerSet.stream().map(AbstractController::getName)).toArray(String[]::new));
+         } finally {
+            this.flag = false;
+         }
       }
    }
 }

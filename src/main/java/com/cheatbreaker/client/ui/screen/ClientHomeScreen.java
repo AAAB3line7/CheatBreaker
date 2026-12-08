@@ -222,9 +222,30 @@ public class ClientHomeScreen extends GuiScreen {
          }
 
          guiButton.enabled = false;
-         this.mc.theWorld.sendQuittingDisconnectingPacket();
-         this.mc.loadWorld(null);
+         System.out.println("[OCB-EXIT] pause disconnect clicked, world=" + (this.mc.theWorld != null));
+         try {
+            if (this.mc.theWorld != null) {
+               this.mc.theWorld.sendQuittingDisconnectingPacket();
+            }
+            System.out.println("[OCB-EXIT] sendQuittingDisconnectingPacket done");
+         } catch (Throwable t) {
+            System.out.println("[OCB-EXIT] sendQuittingDisconnectingPacket FAILED");
+            t.printStackTrace();
+         }
+
+         try {
+            this.mc.loadWorld(null);
+            System.out.println("[OCB-EXIT] loadWorld(null) done");
+         } catch (Throwable t) {
+            System.out.println("[OCB-EXIT] loadWorld(null) FAILED");
+            t.printStackTrace();
+         }
+
+         // Always leave the pause screen: an exception while unloading the world must not
+         // strand the player on a GUI whose world is already gone.
+         System.out.println("[OCB-EXIT] calling displayGuiScreen(MainMenuScreen)");
          this.mc.displayGuiScreen(new MainMenuScreen());
+         System.out.println("[OCB-EXIT] displayGuiScreen returned, currentScreen=" + this.mc.currentScreen);
       }
    }
 

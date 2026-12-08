@@ -458,6 +458,9 @@ public class CheatBreaker {
       this.cosmeticsManager = new CosmeticsManager();
       new EmoteModelLoader().run();
       this.emoteManager = new EmoteManager();
+      // Cosmetics initialization touches texture/model state. Redraw before moving on so
+      // the loading-screen icon does not vanish while the "Cosmetics" entry is displayed.
+      this.mc.stream.redraw();
       this.mc.stream.handleString2("Dash");
       this.radioManager = new RadioManager();
       this.mc.stream.handleString2("Friends");

@@ -15,7 +15,9 @@ import com.cheatbreaker.client.ui.component.TextField;
 import com.cheatbreaker.client.util.ClientValidator;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
@@ -58,6 +60,9 @@ public class CosmeticsScreen extends MenuScreen {
    public static final int CONSTANT_1 = 1;
    public static final int ITEMS_PER_PAGE = 18;
    public TextField searchCapes = new TextField(CheatBreaker.getInstance().getFontManager().playRegular14, "Search Capes...", 805306367, 1879048191);
+   private String lastSearchText = "";
+   private int selectionCheckTicks;
+   private final Map<Integer, AbstractEmote> emoteCache = new HashMap<>();
 
    public List<Integer> getEmoteWheelActions() {
       ArrayList listValue = CheatBreaker.getInstance().getKeybindSettings().emoteWheelQuickActions.getListValue();
@@ -153,7 +158,8 @@ public class CosmeticsScreen extends MenuScreen {
          super.drawScreenScaled(f, f2);
       }
 
-      if (!CheatBreaker.getInstance().isWebsocketConnected()) {
+      // Local cosmetics do not need the websocket; only show the connection notice when there is nothing to display at all.
+      if (!CheatBreaker.getInstance().isWebsocketConnected() && !CheatBreaker.getInstance().getCosmeticsManager().hasCosmetics()) {
          ClientValidator.process(this.getScaledWidth() / 2.0F, this.getScaledHeight() / 2.0F - 10.0F);
          this.back.setBounds(this.getScaledWidth() / 2.0F - 30.0F, this.getScaledHeight() / 2.0F + 16.0F, 60.0F, 12.0F);
          this.back.renderAndTestHover(f, f2, true);
@@ -253,8 +259,19 @@ public class CosmeticsScreen extends MenuScreen {
    }
 
    public AbstractEmote getEmote(int n) {
-      EmoteManager emoteManager = CheatBreaker.getInstance().getEmoteManager();
-      return n >= 0 && emoteManager.getOwnedEmotes().contains(n) ? emoteManager.createEmote(n) : null;
+      if (n < 0 || !CheatBreaker.getInstance().getEmoteManager().getOwnedEmotes().contains(n)) {
+         return null;
+      }
+
+      // The wheel only reads the emote's name/texture. createEmote() reflects/clones a new
+      // instance each call (8+ per frame), so cache metadata-only instances by id.
+      AbstractEmote cached = this.emoteCache.get(n);
+      if (cached == null) {
+         cached = CheatBreaker.getInstance().getEmoteManager().createEmote(n);
+         this.emoteCache.put(n, cached);
+      }
+
+      return cached;
    }
 
    @Override
@@ -552,7 +569,15 @@ public class CosmeticsScreen extends MenuScreen {
    public void updateScreen() {
       super.updateScreen();
       this.searchCapes.tick();
-      this.updateEmoteSelection();
+      String text = this.searchCapes.getText();
+      // updateEmoteSelection() streams and sorts the whole cosmetics/emote list. Running it
+      // every tick caused unnecessary allocations; check immediately on typing and otherwise
+      // only once every 60 ticks to pick up owned-emote changes.
+      if (!text.equals(this.lastSearchText) || --this.selectionCheckTicks <= 0) {
+         this.lastSearchText = text;
+         this.selectionCheckTicks = 60;
+         this.updateEmoteSelection();
+      }
    }
 
    public boolean isOnCurrentPage(int n) {

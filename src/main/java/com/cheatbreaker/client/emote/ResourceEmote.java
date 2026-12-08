@@ -8,6 +8,7 @@ import net.minecraft.util.ResourceLocation;
 public class ResourceEmote extends AbstractEmote {
    public String text2;
    public boolean flag;
+   private ResourceLocation clientEmotes;
 
    @Override
    public void handleAbstractClientPlayer(AbstractClientPlayer abstractClientPlayer) {
@@ -24,7 +25,11 @@ public class ResourceEmote extends AbstractEmote {
 
    @Override
    public ResourceLocation getClientEmotes() {
-      return new ResourceLocation("client/emotes/" + this.text2 + ".png");
+      if (this.clientEmotes == null) {
+         this.clientEmotes = new ResourceLocation("client/emotes/" + this.text2 + ".png");
+      }
+
+      return this.clientEmotes;
    }
 
    @Override

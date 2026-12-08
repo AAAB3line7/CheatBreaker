@@ -9,11 +9,16 @@ import javax.sound.sampled.Line;
 import javax.sound.sampled.Mixer;
 import javax.sound.sampled.TargetDataLine;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Util;
 
 public class AudioManager {
    public List<AudioDevice> audioDeviceList = new ArrayList<>();
 
    public String formatText(String str) {
+      if (Util.isAndroid() && (str == null || str.equals("OpenAL Device") || str.equals("Unknown"))) {
+         return "LWJGL OpenAL";
+      }
+
       Iterator iterator = this.audioDeviceList.iterator();
       if (!iterator.hasNext()) {
          return str;
@@ -40,6 +45,13 @@ public class AudioManager {
    }
 
    public String[] getStringArray() {
+      // Android has no usable Java Sound capture mixers (the only entry is the ALSOFT
+      // "OpenAL Device" stub). The client runs on LWJGL OpenAL, so show that backend name
+      // in the in-game Audio Settings instead of the misleading Java Sound mixer name.
+      if (Util.isAndroid()) {
+         return new String[]{"LWJGL OpenAL"};
+      }
+
       return this.audioDeviceList.stream().map(audioDevice -> audioDevice.getText2().replace("Primary Sound Capture Driver", "Default")).toArray(String[]::new);
    }
 
@@ -48,6 +60,10 @@ public class AudioManager {
    }
 
    public void run() {
+      if (Util.isAndroid()) {
+         return;
+      }
+
       Mixer.Info[] mixerInfo = AudioSystem.getMixerInfo();
 
       for (Mixer.Info info : mixerInfo) {

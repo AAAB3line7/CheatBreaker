@@ -10,6 +10,7 @@ import com.sun.jna.WString;
 import com.sun.jna.win32.StdCallLibrary;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import net.minecraft.util.Util;
 
 public class MumbleLink {
    public int fileDescriptor = -1;
@@ -161,6 +162,13 @@ public class MumbleLink {
    }
 
    public static MumbleLink create() {
+      // Android's libc has no shm_open, so the positional voice link cannot work here.
+      // Returning null makes MumbleLinkMod mark itself unavailable instead of throwing
+      // UnsatisfiedLinkError on every client tick and crashing the game.
+      if (Util.isAndroid()) {
+         return null;
+      }
+
       try {
          if (Platform.isWindows()) {
             return new MumbleLink(new MumbleMemory(2), (MumbleLink.Kernel32)Native.load("kernel32", MumbleLink.Kernel32.class), null);
