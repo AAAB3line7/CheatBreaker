@@ -143,6 +143,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
    public static ResourceLocation locationEndSkyPng = new ResourceLocation("textures/environment/end_sky.png");
    public static ResourceLocation locationForcefieldPng = new ResourceLocation("textures/misc/forcefield.png");
    public Set<RenderChunk> chunksToUpdate = Sets.newLinkedHashSet();
+   private Set<RenderChunk> chunksToUpdateRecycle = Sets.newLinkedHashSet();
+   private final BlockPos.MutableBlockPos renderEntityPos = new BlockPos.MutableBlockPos();
    public List<RenderGlobal.ContainerLocalRenderInformation> renderInfos = Lists.newArrayListWithCapacity(69696);
    public Set<TileEntity> setTileEntities = Sets.newHashSet();
    public WorldClient theWorld;
@@ -675,8 +677,12 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                      if (flag2) {
                         boolean flag3 = this.mc.getRenderViewEntity() instanceof EntityLivingBase
                            && ((EntityLivingBase)this.mc.getRenderViewEntity()).isPlayerSleeping();
+                        BlockPos.MutableBlockPos entityPos = this.renderEntityPos;
+                        entityPos.x = MathHelper.floor_double(entity.posX);
+                        entityPos.y = MathHelper.floor_double(entity.posY);
+                        entityPos.z = MathHelper.floor_double(entity.posZ);
                         if (entity == this.mc.getRenderViewEntity() && !flag && this.mc.gameSettings.thirdPersonView == 0 && !flag3
-                           || !(entity.posY < 0.0) && !(entity.posY >= 256.0) && !this.theWorld.isBlockLoaded(new BlockPos(entity))) {
+                           || !(entity.posY < 0.0) && !(entity.posY >= 256.0) && !this.theWorld.isBlockLoaded(entityPos)) {
                            continue;
                         }
 
@@ -891,7 +897,6 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       this.mc.mcProfiler.endStartSection("culling");
       BlockPos blockPos = new BlockPos(d4, d5 + viewEntity.getEyeHeight(), d6);
       RenderChunk renderChunk = this.viewFrustum.getRenderChunk(blockPos);
-      new BlockPos(MathHelper.floor_double(d4 / 16.0) * 16, MathHelper.floor_double(d5 / 16.0) * 16, MathHelper.floor_double(d6 / 16.0) * 16);
       this.displayListEntitiesDirty = this.displayListEntitiesDirty
          || !this.chunksToUpdate.isEmpty()
          || viewEntity.posX != this.lastViewEntityX
@@ -1057,7 +1062,9 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
          this.mc.mcProfiler.endStartSection("rebuildNear");
          this.renderDispatcher.clearChunkUpdates();
          Set chunksToUpdate = this.chunksToUpdate;
-         this.chunksToUpdate = Sets.newLinkedHashSet();
+         this.chunksToUpdate = this.chunksToUpdateRecycle;
+         this.chunksToUpdateRecycle = chunksToUpdate;
+         this.chunksToUpdate.clear();
          Lagometer.timerChunkUpdate.start();
 
          for (RenderGlobal.ContainerLocalRenderInformation containerLocalRenderInformation : this.renderInfos) {

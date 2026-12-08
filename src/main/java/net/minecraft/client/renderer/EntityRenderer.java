@@ -138,6 +138,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    private Framebuffer worldCacheFbo;
    private long worldCacheTime;
    private boolean worldCacheValid;
+   private Frustum frustumCache;
    public float[] rainXCoords = new float[1024];
    public float smoothCamYaw;
    public float smoothCamPitch;
@@ -1390,7 +1391,13 @@ public class EntityRenderer implements IResourceManagerReloadListener {
       ClippingHelper instance = ClippingHelperImpl.getInstance();
       this.mc.mcProfiler.endStartSection("culling");
       instance.disabled = Config.isShaders() && !Shaders.isFrustumCulling();
-      Frustum frustum = new Frustum(instance);
+      if (this.frustumCache == null) {
+         this.frustumCache = new Frustum(instance);
+      } else {
+         this.frustumCache.clippingHelper = instance;
+      }
+
+      Frustum frustum = this.frustumCache;
       Entity renderViewEntity = this.mc.getRenderViewEntity();
       double d = renderViewEntity.lastTickPosX + (renderViewEntity.posX - renderViewEntity.lastTickPosX) * partialTicks;
       double d2 = renderViewEntity.lastTickPosY + (renderViewEntity.posY - renderViewEntity.lastTickPosY) * partialTicks;

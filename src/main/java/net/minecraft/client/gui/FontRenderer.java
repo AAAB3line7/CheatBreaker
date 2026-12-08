@@ -78,6 +78,18 @@ public class FontRenderer implements IResourceManagerReloadListener {
    public TextureManager renderEngine;
    public static FloatBuffer floatBuffer = BufferUtils.createFloatBuffer(16);
    public boolean unicodeFlag;
+   public static final String CHAR_SET = "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ\u0000\u0000\u0000\u0000\u0000\u0000\u0000 !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u0000ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αβΓπΣσμτΦΘΩδ∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u0000";
+   private static final int[] CHAR_INDEX = new int[65536];
+
+   static {
+      Arrays.fill(CHAR_INDEX, -1);
+      for (int i = 0; i < CHAR_SET.length(); i++) {
+         char c = CHAR_SET.charAt(i);
+         if (CHAR_INDEX[c] == -1) {
+            CHAR_INDEX[c] = i;
+         }
+      }
+   }
 
    public FontRenderer(GameSettings gameSettingsIn, ResourceLocation location, TextureManager textureManagerIn, boolean unicode) {
       this.gameSettings = gameSettingsIn;
@@ -202,8 +214,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
          this.run2();
          return !this.unicodeFlag ? this.floatArray[ch] : 4.0F;
       } else {
-         int indexOf = "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ\u0000\u0000\u0000\u0000\u0000\u0000\u0000 !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u0000ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αβΓπΣσμτΦΘΩδ∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u0000"
-            .indexOf(ch);
+         int indexOf = CHAR_INDEX[ch];
          return indexOf != -1 && !this.unicodeFlag ? this.renderDefaultChar(indexOf, italic) : this.renderUnicodeChar(ch, italic);
       }
    }
@@ -431,8 +442,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
       } else if (c == ' ') {
          return this.floatArray[32];
       } else {
-         int indexOf = "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ\u0000\u0000\u0000\u0000\u0000\u0000\u0000 !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u0000ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αβΓπΣσμτΦΘΩδ∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u0000"
-            .indexOf(c);
+         int indexOf = CHAR_INDEX[c];
          if (c > 0 && indexOf != -1 && !this.unicodeFlag) {
             return this.floatArray[indexOf];
          } else if (this.glyphWidth[c] != 0) {
@@ -686,12 +696,13 @@ public class FontRenderer implements IResourceManagerReloadListener {
       CachedString lookup = this.stringCacheMap.lookup(str, n, flag);
       if (lookup != null) {
          lookup.setExpiryTime(this.longValue);
-         GL11.glGetFloat(2816, floatBuffer);
+         // The cached display lists carry per-vertex colours, so they never touch the
+         // current colour state. The old glGetFloat(GL_CURRENT_COLOR) was a GPU sync
+         // (very expensive on Android) just to restore a value that never changed.
          GL11.glPushMatrix();
          GL11.glTranslatef(this.posX, this.posY, 0.0F);
          lookup.prepareParts();
          GL11.glPopMatrix();
-         GL11.glColor4f(floatBuffer.get(0), floatBuffer.get(1), floatBuffer.get(2), floatBuffer.get(3));
          this.posX = this.posX + lookup.getWidth();
       } else {
          float posX = this.posX;
@@ -756,8 +767,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
                   this.intValue++;
                   this.run2();
                } else {
-                  int indexOf = "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ\u0000\u0000\u0000\u0000\u0000\u0000\u0000 !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u0000ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αβΓπΣσμτΦΘΩδ∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u0000"
-                     .indexOf(charAt);
+                  int indexOf = CHAR_INDEX[charAt];
                   if (this.randomStyle && indexOf != -1) {
                      int charWidth = this.getCharWidth(charAt);
 
@@ -765,11 +775,11 @@ public class FontRenderer implements IResourceManagerReloadListener {
                      while (
                         charWidth
                            != this.getCharWidth(
-                              c = "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ\u0000\u0000\u0000\u0000\u0000\u0000\u0000 !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u0000ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αβΓπΣσμτΦΘΩδ∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u0000"
+                              c = CHAR_SET
                                  .charAt(
                                     indexOf = this.fontRandom
                                        .nextInt(
-                                          "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ\u0000\u0000\u0000\u0000\u0000\u0000\u0000 !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u0000ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αβΓπΣσμτΦΘΩδ∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u0000"
+                                          CHAR_SET
                                              .length()
                                        )
                                  )

@@ -1606,7 +1606,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       }
 
       this.mcProfiler.endSection();
-      this.entityRenderer.getMouseOver(1.0F);
+      // While a GUI is open the crosshair and block outline are not visible and clicks
+      // go to the screen, so the per-tick ray trace is wasted work on Android.
+      if (!(Util.isAndroid() && this.currentScreen != null)) {
+         this.entityRenderer.getMouseOver(1.0F);
+      }
       this.mcProfiler.startSection("gameMode");
       if (!this.isGamePaused && this.theWorld != null) {
          this.playerController.updateController();

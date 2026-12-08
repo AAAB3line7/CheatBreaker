@@ -11,6 +11,7 @@ import net.minecraft.client.gui.ScaledResolution;
 public class Notification {
    public Animation animation = new LinearAnimation(275L);
    public String title;
+   private final String titleLower;
    public static final float HEIGHT = 55.0F;
    public String[] lines;
    public float targetY;
@@ -58,7 +59,7 @@ public class Notification {
 
       if (!(Minecraft.getMinecraft().currentScreen instanceof FriendsScreen)) {
          String str = "";
-         if (!this.title.toLowerCase().contains("link") && !this.title.toLowerCase().contains("clipboard")) {
+         if (!this.titleLower.contains("link") && !this.titleLower.contains("clipboard")) {
             str = "Press Shift + Tab";
          }
 
@@ -90,6 +91,7 @@ public class Notification {
 
    public Notification(String str, String[] strs, float f) {
       this.title = str;
+      this.titleLower = str.toLowerCase();
       this.lines = strs;
       this.targetY = f;
       this.startY = f;
