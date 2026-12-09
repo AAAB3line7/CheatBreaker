@@ -76,7 +76,20 @@ sha256 `94e43f9335e68b1e79b5d5ebe5097aae0673179ba010fea7bbbcca25db05c4cc`
 | Krypton | 网络栈优化 | Netty | ❌ 非帧率 |
 | OptiFine | 区域渲染/智能动画/块更新 | `Config` 选项 | ✅ 部分已强制开启 |
 
-### build 12 内容（本工作树）
+### build 13 内容（本工作树）
+- `StaffNametagsMod` / `TeamManager`：每帧 `BufferUtils.createIntBuffer(16)`（直接内存）
+  → 复用字段缓冲。
+- `EventBus.handleEvent`：去掉每次分发的捕获 lambda（forEach → 增强 for，保持 COW 快照语义）。
+- `RendererLivingEntity.renderName`：`getStringWidth` 由两次计算改为一次。
+
+### Vulkan 实验分支
+- 分支 `vulkan-experiment`（从 build 12 提交分出），提交 `fc8f065`。
+- 含 `com.cheatbreaker.client.util.VulkanProbe`（反射探测 LWJGL Vulkan 绑定、
+  `vkEnumerateInstanceVersion`、Vulkan loader 路径）与 `docs/vulkan-experiment.md`
+  （结论：1.8.9 固定管线无法低成本移植 Vulkan；现实路径是启动器侧 Zink/GL4ES，
+  代码侧做 Zink 友好优化）。main 分支未包含该探测。
+
+### build 12 内容
 - `Minecraft.getSystemTime()`：`Sys.getTime()/getTimerResolution()`（每次 2 次 JNI）
   → `System.nanoTime()/1000000`（单调毫秒，语义一致）。
 - `BlockModelRenderer.AmbientOcclusionFace`：每个面 ~10 个 `BlockPos` 分配

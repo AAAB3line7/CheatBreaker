@@ -24,8 +24,17 @@ public class EventBus {
 
     public void handleEvent(Event event) {
         try {
-            CopyOnWriteArrayList<Consumer> handlers = this.handlerCache.computeIfAbsent(event.getClass(), this::collectHandlers);
-            handlers.forEach(consumer -> consumer.accept(event));
+            CopyOnWriteArrayList<Consumer> handlers = this.handlerCache.get(event.getClass());
+            if (handlers == null) {
+                handlers = this.handlerCache.computeIfAbsent(event.getClass(), this::collectHandlers);
+            }
+
+            // Enhanced for: same snapshot semantics as forEach (a handler may
+            // unregister during dispatch) without allocating a capturing lambda on
+            // every dispatch, and this runs dozens of times per frame.
+            for (Consumer consumer : handlers) {
+                consumer.accept(event);
+            }
         }
         catch (Exception exception) {
             Logging.error("EventBus [" + event.getClass() + "]", new Object[0]);
