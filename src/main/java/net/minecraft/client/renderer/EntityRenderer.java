@@ -139,6 +139,13 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    private long worldCacheTime;
    private boolean worldCacheValid;
    private Frustum frustumCache;
+   // Reused by getMouseOver() (called every frame): the predicate used to be an
+   // anonymous class allocated on each call.
+   private static final Predicate<Entity> CAN_BE_COLLIDED_WITH = new Predicate<Entity>() {
+      public boolean apply(Entity entity) {
+         return entity.canBeCollidedWith();
+      }
+   };
    public float[] rainXCoords = new float[1024];
    public float smoothCamYaw;
    public float smoothCamPitch;
@@ -151,6 +158,14 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    public float bossColorModifierPrev;
    public boolean cloudFog;
    public float[] rainYCoords = new float[1024];
+   // Per-column rain cache: biome and precipitation height only change when the
+   // player moves or the world changes, so they are refreshed at most every 10
+   // ticks instead of being looked up 441 times every frame while it rains.
+   private final BiomeGenBase[] rainColumnBiome = new BiomeGenBase[1024];
+   private final int[] rainColumnHeight = new int[1024];
+   private int rainColumnBaseX = Integer.MIN_VALUE;
+   private int rainColumnBaseZ = Integer.MIN_VALUE;
+   private long rainColumnTime = Long.MIN_VALUE;
    public FloatBuffer fogColorBuffer = GLAllocation.createDirectFloatBuffer(16);
    public int debugViewDirection = 0;
    public long renderEndNanoTime;
@@ -434,11 +449,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             .getEntitiesInAABBexcluding(
                renderViewEntity,
                renderViewEntity.getEntityBoundingBox().addCoord(look.xCoord * blockReachDistance, look.yCoord * blockReachDistance, look.zCoord * blockReachDistance).expand(f, f, f),
-               Predicates.and(EntitySelectors.NOT_SPECTATING, new Predicate<Entity>() {
-                  public boolean apply(Entity entity) {
-                     return entity.canBeCollidedWith();
-                  }
-               })
+               Predicates.and(EntitySelectors.NOT_SPECTATING, CAN_BE_COLLIDED_WITH)
             );
          double d2 = d;
 
@@ -1459,7 +1470,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 
       this.mc.mcProfiler.endStartSection("terrain");
       Lagometer.timerTerrain.start();
-      if (this.mc.gameSettings.ofSmoothFps && pass > 0) {
+      // glFinish() stalls until the whole GPU queue is drained. On Android the GPU is
+      // already frame-latency bound, so this only burns CPU time every frame.
+      if (this.mc.gameSettings.ofSmoothFps && pass > 0 && !Util.isAndroid()) {
          this.mc.mcProfiler.endStartSection("finish");
          GL11.glFinish();
          this.mc.mcProfiler.endStartSection("terrain");
@@ -1840,16 +1853,33 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          worldRenderer.setTranslation(-d, -d2, -d3);
          GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
          MutableBlockPos mutableBlockPos = new MutableBlockPos();
+         long worldTime = theWorld.getTotalWorldTime();
+         if (this.rainColumnBaseX != n || this.rainColumnBaseZ != n3 || worldTime - this.rainColumnTime >= 10L) {
+            for (int ci = n3 - b; ci <= n3 + b; ci++) {
+               for (int cj = n - b; cj <= n + b; cj++) {
+                  int ci2 = (ci - n3 + 16) * 32 + cj - n + 16;
+                  mutableBlockPos.set(cj, 0, ci);
+                  BiomeGenBase biome = theWorld.getBiomeGenForCoords(mutableBlockPos);
+                  this.rainColumnBiome[ci2] = biome;
+                  this.rainColumnHeight[ci2] = biome != null && (biome.canRain() || biome.getEnableSnow())
+                     ? theWorld.getPrecipitationHeight(mutableBlockPos).getY()
+                     : -1;
+               }
+            }
+
+            this.rainColumnBaseX = n;
+            this.rainColumnBaseZ = n3;
+            this.rainColumnTime = worldTime;
+         }
 
          for (int i = n3 - b; i <= n3 + b; i++) {
             for (int j = n - b; j <= n + b; j++) {
                int n5 = (i - n3 + 16) * 32 + j - n + 16;
                double d4 = this.rainXCoords[n5] * 0.5;
                double d5 = this.rainYCoords[n5] * 0.5;
-               mutableBlockPos.set(j, 0, i);
-               BiomeGenBase biomeGenForCoords = theWorld.getBiomeGenForCoords(mutableBlockPos);
-               if (biomeGenForCoords.canRain() || biomeGenForCoords.getEnableSnow()) {
-                  int n6 = theWorld.getPrecipitationHeight(mutableBlockPos).getY();
+               BiomeGenBase biomeGenForCoords = this.rainColumnBiome[n5];
+               int n6 = biomeGenForCoords != null ? this.rainColumnHeight[n5] : -1;
+               if (n6 >= 0) {
                   int n7 = n2 - b;
                   int n8 = n2 + b;
                   if (n7 < n6) {

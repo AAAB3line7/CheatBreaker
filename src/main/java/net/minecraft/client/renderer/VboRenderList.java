@@ -12,6 +12,14 @@ public class VboRenderList extends ChunkRenderContainer {
    public double viewEntityX;
    public double viewEntityY;
    public double viewEntityZ;
+   // Groups chunks of one 256x256 region together so a whole region is submitted
+   // with a single multi-draw call. Only used for order-independent (opaque) layers.
+   private static final java.util.Comparator<RenderChunk> REGION_ORDER = new java.util.Comparator<RenderChunk>() {
+      public int compare(RenderChunk a, RenderChunk b) {
+         int c = Integer.compare(a.regionX, b.regionX);
+         return c != 0 ? c : Integer.compare(a.regionZ, b.regionZ);
+      }
+   };
 
    @Override
    public void renderChunkLayer(EnumWorldBlockLayer layer) {
@@ -28,6 +36,13 @@ public class VboRenderList extends ChunkRenderContainer {
                GlStateManager.popMatrix();
             }
          } else {
+            // Opaque layers are order independent: sort by region so each region is
+            // drawn exactly once instead of once per run of consecutive chunks.
+            // Translucent chunks must stay in back-to-front order.
+            if (layer != EnumWorldBlockLayer.TRANSLUCENT) {
+               java.util.Collections.sort(this.renderChunks, REGION_ORDER);
+            }
+
             int n = Integer.MIN_VALUE;
             int n2 = Integer.MIN_VALUE;
             VboRegion vboRegion = null;

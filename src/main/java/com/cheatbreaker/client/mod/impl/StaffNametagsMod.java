@@ -25,6 +25,8 @@ public class StaffNametagsMod extends AbstractNamedMod
     public FloatBuffer modelviewBuffer;
     public static Map<String, List<String>> playerTags;
     public FloatBuffer projectionBuffer;
+    private final FloatBuffer projectBuffer = BufferUtils.createFloatBuffer(3);
+    private final IntBuffer viewportBuffer = BufferUtils.createIntBuffer(16);
     
     public static Map<String, List<String>> getPlayerTags() {
         return StaffNametagsMod.playerTags;
@@ -47,7 +49,8 @@ public class StaffNametagsMod extends AbstractNamedMod
     }
     
     public void onScaledResolutionEvent3(final ScaledResolutionEvent3 scaledResolutionEvent3) {
-        final IntBuffer intBuffer = BufferUtils.createIntBuffer(16);
+        final IntBuffer intBuffer = this.viewportBuffer;
+        intBuffer.clear();
         GL11.glGetInteger(2978, intBuffer);
         final float renderPartialTicks = this.mc.timer.renderPartialTicks;
         final float n = (float)(this.mc.thePlayer.lastTickPosX + (this.mc.thePlayer.posX - this.mc.thePlayer.lastTickPosX) * renderPartialTicks);
@@ -97,10 +100,10 @@ public class StaffNametagsMod extends AbstractNamedMod
                         n8 = (float)(lengthVector * (n13 * vec3.xCoord + n14 * vec3.yCoord + n15 * vec3.zCoord));
                         n9 = (float)(lengthVector * (n16 * vec3.xCoord + n17 * vec3.yCoord + n18 * vec3.zCoord));
                     }
-                    final FloatBuffer floatBuffer = BufferUtils.createFloatBuffer(3);
-                    GLU.gluProject(n7, n8, n9, this.modelviewBuffer, this.projectionBuffer, intBuffer, floatBuffer);
-                    final float n19 = floatBuffer.get(0) / scaledResolutionEvent3.getScaledResolution().getScaleFactor();
-                    final float n20 = floatBuffer.get(1) / scaledResolutionEvent3.getScaledResolution().getScaleFactor();
+                    this.projectBuffer.clear();
+                    GLU.gluProject(n7, n8, n9, this.modelviewBuffer, this.projectionBuffer, intBuffer, this.projectBuffer);
+                    final float n19 = this.projectBuffer.get(0) / scaledResolutionEvent3.getScaledResolution().getScaleFactor();
+                    final float n20 = this.projectBuffer.get(1) / scaledResolutionEvent3.getScaledResolution().getScaleFactor();
                     GlStateManager.pushMatrix();
                     GL11.glTranslatef(n19, scaledResolutionEvent3.getScaledResolution().getScaledHeight() - n20, 0.0f);
                     final float health = abstractClientPlayer.getHealth();

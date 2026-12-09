@@ -422,6 +422,10 @@ public class TextureMap extends AbstractTexture implements ITickableTextureObjec
    }
 
    public void updateAnimations() {
+      if (this.listAnimatedSprites.isEmpty()) {
+         return;
+      }
+
       boolean flag = false;
       boolean flag2 = false;
       TextureUtil.bindTexture(this.getGlTextureId());

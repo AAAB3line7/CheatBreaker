@@ -19,6 +19,28 @@ public class Notification {
    public boolean noTitle;
    public static final float WIDTH = 140.0F;
    public long createdAt;
+   private static ScaledResolution cachedScaledResolution;
+   private static int cachedDisplayWidth = -1;
+   private static int cachedDisplayHeight = -1;
+   private static int cachedGuiScale = -1;
+   private static boolean cachedUnicode;
+
+   private static ScaledResolution getScaledResolution() {
+      Minecraft mc = Minecraft.getMinecraft();
+      if (cachedScaledResolution == null
+         || cachedDisplayWidth != mc.displayWidth
+         || cachedDisplayHeight != mc.displayHeight
+         || cachedGuiScale != mc.gameSettings.guiScale
+         || cachedUnicode != mc.isUnicode()) {
+         cachedScaledResolution = new ScaledResolution(mc);
+         cachedDisplayWidth = mc.displayWidth;
+         cachedDisplayHeight = mc.displayHeight;
+         cachedGuiScale = mc.gameSettings.guiScale;
+         cachedUnicode = mc.isUnicode();
+      }
+
+      return cachedScaledResolution;
+   }
 
    public boolean isSettled() {
       return !this.animation.hasStarted() || this.animation.isFinished();
@@ -37,7 +59,7 @@ public class Notification {
    }
 
    public void render() {
-      float f = new ScaledResolution(Minecraft.getMinecraft()).getScaledWidth() - 140;
+      float f = getScaledResolution().getScaledWidth() - 140;
       float f2 = this.startY - (this.startY - this.targetY) * this.animation.getProgress();
       if (this.noTitle) {
          Minecraft.getMinecraft().ingameGUI.drawGradientRect((float)f, (float)f2, (float)(f + 140.0F), (float)(f2 + 55.0F), -819057106, -822083584);

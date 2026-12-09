@@ -83,7 +83,16 @@ public class ControllerMouseHelper extends MouseHelper {
    public void run3() {
       if (CheatBreaker.getInstance().getKeybindSettings().rawMouseInput.getBooleanValue()) {
          this.run();
-         this.scheduledExecutorService = Executors.newScheduledThreadPool(Runtime.getRuntime().availableProcessors());
+         // Android has no jinput controller to poll: the scan in run2() returns
+         // immediately, so the scheduled poll would only wake threads at the
+         // polling rate for nothing. Keep using the LWJGL mouse deltas instead.
+         if (net.minecraft.util.Util.isAndroid()) {
+            return;
+         }
+
+         // The poll task is serial, one thread is enough (this used to spawn
+         // one thread per CPU core every time the setting was reloaded).
+         this.scheduledExecutorService = Executors.newSingleThreadScheduledExecutor();
          int n = (int)(1000.0F / CheatBreaker.getInstance().getKeybindSettings().rawPollingRate.getIntValue() * 1000.0F);
          this.scheduledExecutorService.scheduleAtFixedRate(this::run2, 0L, n, TimeUnit.MICROSECONDS);
       }

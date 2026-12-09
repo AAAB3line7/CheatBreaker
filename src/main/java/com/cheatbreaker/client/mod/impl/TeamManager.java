@@ -29,6 +29,8 @@ public class TeamManager {
    public Minecraft mc = Minecraft.getMinecraft();
    public FloatBuffer floatBuffer = BufferUtils.createFloatBuffer(16);
    public FloatBuffer floatBuffer2 = BufferUtils.createFloatBuffer(16);
+   private final FloatBuffer projectBuffer = BufferUtils.createFloatBuffer(3);
+   private final IntBuffer viewportBuffer = BufferUtils.createIntBuffer(16);
    public boolean flag = false;
    public List<TeamMember> teamMemberList = new ArrayList<>();
 
@@ -102,7 +104,8 @@ public class TeamManager {
 
    public void onScaledResolutionEvent3(ScaledResolutionEvent3 scaledResolutionEvent3) {
       if (!this.teamMemberList.isEmpty()) {
-         IntBuffer createIntBuffer = BufferUtils.createIntBuffer(16);
+         IntBuffer createIntBuffer = this.viewportBuffer;
+         createIntBuffer.clear();
          GL11.glGetInteger(2978, createIntBuffer);
          float renderPartialTicks = this.mc.timer.renderPartialTicks;
          float f = (float)(this.mc.thePlayer.lastTickPosX + (this.mc.thePlayer.posX - this.mc.thePlayer.lastTickPosX) * renderPartialTicks);
@@ -212,10 +215,10 @@ public class TeamManager {
          f3 = (float)(lengthVector * (d7 * vec3.xCoord + d8 * vec3.yCoord + d9 * vec3.zCoord));
       }
 
-      FloatBuffer createFloatBuffer = BufferUtils.createFloatBuffer(3);
-      GLU.gluProject(f, f2, f3, this.floatBuffer, this.floatBuffer2, intBuffer, createFloatBuffer);
-      float f4 = createFloatBuffer.get(0) / scaledResolution.getScaleFactor();
-      float f5 = createFloatBuffer.get(1) / scaledResolution.getScaleFactor();
+      this.projectBuffer.clear();
+      GLU.gluProject(f, f2, f3, this.floatBuffer, this.floatBuffer2, intBuffer, this.projectBuffer);
+      float f4 = this.projectBuffer.get(0) / scaledResolution.getScaleFactor();
+      float f5 = this.projectBuffer.get(1) / scaledResolution.getScaleFactor();
       Side side = null;
       byte b = 8;
       byte b2 = 10;

@@ -649,11 +649,14 @@ public abstract class World implements IBlockAccess {
          int n4 = MathHelper.floor_double(vec31.xCoord);
          int n5 = MathHelper.floor_double(vec31.yCoord);
          int n6 = MathHelper.floor_double(vec31.zCoord);
-         BlockPos blockPos = new BlockPos(n4, n5, n6);
-         IBlockState blockState = this.getBlockState(blockPos);
+         // The moving point is kept in local doubles: Vec3 and BlockPos are only
+         // created when they can escape (a collision hit or an uncollidable result).
+         // The old code allocated a Vec3 and a BlockPos on every voxel step.
+         BlockPos.MutableBlockPos blockPosM = new BlockPos.MutableBlockPos(n4, n5, n6);
+         IBlockState blockState = this.getBlockState(blockPosM);
          Block block = blockState.getBlock();
-         if ((!ignoreBlockWithoutBoundingBox || block.getCollisionBoundingBox(this, blockPos, blockState) != null) && block.canCollideCheck(blockState, stopOnLiquid)) {
-            MovingObjectPosition collisionRayTrace = block.collisionRayTrace(this, blockPos, vec31, vec32);
+         if ((!ignoreBlockWithoutBoundingBox || block.getCollisionBoundingBox(this, blockPosM, blockState) != null) && block.canCollideCheck(blockState, stopOnLiquid)) {
+            MovingObjectPosition collisionRayTrace = block.collisionRayTrace(this, blockPosM, vec31, vec32);
             if (collisionRayTrace != null) {
                return collisionRayTrace;
             }
@@ -661,9 +664,15 @@ public abstract class World implements IBlockAccess {
 
          MovingObjectPosition movingObjectPosition = null;
          int n7 = 200;
+         double d7 = vec32.xCoord - vec31.xCoord;
+         double d8 = vec32.yCoord - vec31.yCoord;
+         double d9 = vec32.zCoord - vec31.zCoord;
+         double x = vec31.xCoord;
+         double y = vec31.yCoord;
+         double z = vec31.zCoord;
 
          while (n7-- >= 0) {
-            if (Double.isNaN(vec31.xCoord) || Double.isNaN(vec31.yCoord) || Double.isNaN(vec31.zCoord)) {
+            if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(z)) {
                return null;
             }
 
@@ -704,19 +713,16 @@ public abstract class World implements IBlockAccess {
             double d4 = 999.0;
             double d5 = 999.0;
             double d6 = 999.0;
-            double d7 = vec32.xCoord - vec31.xCoord;
-            double d8 = vec32.yCoord - vec31.yCoord;
-            double d9 = vec32.zCoord - vec31.zCoord;
             if (flag) {
-               d4 = (d - vec31.xCoord) / d7;
+               d4 = (d - x) / d7;
             }
 
             if (flag2) {
-               d5 = (d2 - vec31.yCoord) / d8;
+               d5 = (d2 - y) / d8;
             }
 
             if (flag3) {
-               d6 = (d3 - vec31.zCoord) / d9;
+               d6 = (d3 - z) / d9;
             }
 
             if (d4 == -0.0) {
@@ -734,29 +740,35 @@ public abstract class World implements IBlockAccess {
             EnumFacing enumFacing;
             if (d4 < d5 && d4 < d6) {
                enumFacing = n > n4 ? EnumFacing.WEST : EnumFacing.EAST;
-               vec31 = new Vec3(d, vec31.yCoord + d8 * d4, vec31.zCoord + d9 * d4);
+               x = d;
+               y += d8 * d4;
+               z += d9 * d4;
             } else if (d5 < d6) {
                enumFacing = n2 > n5 ? EnumFacing.DOWN : EnumFacing.UP;
-               vec31 = new Vec3(vec31.xCoord + d7 * d5, d2, vec31.zCoord + d9 * d5);
+               x += d7 * d5;
+               y = d2;
+               z += d9 * d5;
             } else {
                enumFacing = n3 > n6 ? EnumFacing.NORTH : EnumFacing.SOUTH;
-               vec31 = new Vec3(vec31.xCoord + d7 * d6, vec31.yCoord + d8 * d6, d3);
+               x += d7 * d6;
+               y += d8 * d6;
+               z = d3;
             }
 
-            n4 = MathHelper.floor_double(vec31.xCoord) - (enumFacing == EnumFacing.EAST ? 1 : 0);
-            n5 = MathHelper.floor_double(vec31.yCoord) - (enumFacing == EnumFacing.UP ? 1 : 0);
-            n6 = MathHelper.floor_double(vec31.zCoord) - (enumFacing == EnumFacing.SOUTH ? 1 : 0);
-            blockPos = new BlockPos(n4, n5, n6);
-            IBlockState blockState2 = this.getBlockState(blockPos);
+            n4 = MathHelper.floor_double(x) - (enumFacing == EnumFacing.EAST ? 1 : 0);
+            n5 = MathHelper.floor_double(y) - (enumFacing == EnumFacing.UP ? 1 : 0);
+            n6 = MathHelper.floor_double(z) - (enumFacing == EnumFacing.SOUTH ? 1 : 0);
+            blockPosM.set(n4, n5, n6);
+            IBlockState blockState2 = this.getBlockState(blockPosM);
             Block block2 = blockState2.getBlock();
-            if (!ignoreBlockWithoutBoundingBox || block2.getCollisionBoundingBox(this, blockPos, blockState2) != null) {
+            if (!ignoreBlockWithoutBoundingBox || block2.getCollisionBoundingBox(this, blockPosM, blockState2) != null) {
                if (block2.canCollideCheck(blockState2, stopOnLiquid)) {
-                  MovingObjectPosition collisionRayTrace = block2.collisionRayTrace(this, blockPos, vec31, vec32);
+                  MovingObjectPosition collisionRayTrace = block2.collisionRayTrace(this, blockPosM, new Vec3(x, y, z), vec32);
                   if (collisionRayTrace != null) {
                      return collisionRayTrace;
                   }
                } else {
-                  movingObjectPosition = new MovingObjectPosition(MovingObjectType.MISS, vec31, enumFacing, blockPos);
+                  movingObjectPosition = new MovingObjectPosition(MovingObjectType.MISS, new Vec3(x, y, z), enumFacing, new BlockPos(n4, n5, n6));
                }
             }
          }

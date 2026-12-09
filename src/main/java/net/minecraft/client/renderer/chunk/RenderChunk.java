@@ -33,6 +33,7 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumWorldBlockLayer;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.optifine.BlockPosM;
@@ -46,6 +47,10 @@ import net.optifine.render.RenderEnv;
 import net.optifine.shaders.SVertexBuilder;
 
 public class RenderChunk {
+   // Sodium-style face culling: check the most likely visible side first.
+   private static final EnumFacing[] OCCLUSION_CHECK_ORDER = new EnumFacing[]{
+      EnumFacing.UP, EnumFacing.DOWN, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.EAST
+   };
    public CompiledChunk compiledChunk = CompiledChunk.DUMMY;
    public ReentrantLock lockCompileTask = new ReentrantLock();
    public static int renderChunksUpdated;
@@ -144,6 +149,20 @@ public class RenderChunk {
       }
    }
 
+   // A full opaque cube surrounded by six full opaque cubes cannot contribute any visible
+   // face in any layer, so the whole model render can be skipped.
+   private static boolean isFullyOccluded(IBlockAccess world, BlockPos pos, BlockPos.MutableBlockPos neighbor) {
+      for (EnumFacing facing : OCCLUSION_CHECK_ORDER) {
+         neighbor.set(pos.getX() + facing.getFrontOffsetX(), pos.getY() + facing.getFrontOffsetY(), pos.getZ() + facing.getFrontOffsetZ());
+         Block block = world.getBlockState(neighbor).getBlock();
+         if (!block.isOpaqueCube() || !block.isFullCube()) {
+            return false;
+         }
+      }
+
+      return true;
+   }
+
    public void rebuildChunk(float x, float y, float z, ChunkCompileTaskGenerator generator) {
       CompiledChunk compiledChunk = new CompiledChunk();
       boolean flag = true;
@@ -171,12 +190,14 @@ public class RenderChunk {
          BlockRendererDispatcher blockRendererDispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
          boolean exists = Reflector.ForgeBlock_canRenderInLayer.exists();
          boolean exists2 = Reflector.ForgeHooksClient_setRenderLayer.exists();
+         BlockPos.MutableBlockPos neighborPos = new BlockPos.MutableBlockPos();
 
          for (Object obj : BlockPosM.getAllInBoxMutable(blockPos, blockPos2)) {
             BlockPosM blockPosM = (BlockPosM)obj;
             IBlockState blockState = makeChunkCacheOF.getBlockState(blockPosM);
             Block block = blockState.getBlock();
-            if (block.isOpaqueCube()) {
+            boolean opaqueCube = block.isOpaqueCube();
+            if (opaqueCube) {
                visGraph.markClosed(blockPosM);
             }
 
@@ -189,6 +210,10 @@ public class RenderChunk {
                      newHashSet.add(tileEntity);
                   }
                }
+            }
+
+            if (opaqueCube && block.isFullCube() && isFullyOccluded(makeChunkCacheOF, blockPosM, neighborPos)) {
+               continue;
             }
 
             EnumWorldBlockLayer[] enumWorldBlockLayers;

@@ -42,6 +42,9 @@ public class RenderEnv {
    public boolean overlaysRendered = false;
    public IBlockState blockState;
    public BlockPos blockPos;
+   // Reused for neighbour lookups while rendering one block: avoids allocating a
+   // BlockPos per face. Each RenderEnv belongs to one WorldRenderer/thread.
+   public BlockPos.MutableBlockPos offsetPos = new BlockPos.MutableBlockPos();
    public static final int UNKNOWN = -1;
    public static final int FALSE = 0;
    public static final int TRUE = 1;
@@ -49,6 +52,10 @@ public class RenderEnv {
    public RenderEnv(IBlockState blockState, BlockPos blockPos) {
       this.blockState = blockState;
       this.blockPos = blockPos;
+   }
+
+   public BlockPos.MutableBlockPos getOffsetPos() {
+      return this.offsetPos;
    }
 
    public void reset(IBlockState blockState, BlockPos blockPos) {

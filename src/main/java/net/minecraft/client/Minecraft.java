@@ -420,6 +420,13 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       this.setInitialDisplayMode();
       this.createDisplay();
       OpenGlHelper.initializeTextures();
+      // Android: submit terrain per 256x256 region with glMultiDrawArrays instead of
+      // one draw + array-pointer setup per chunk. This removes most of the per-chunk
+      // GL calls, which dominate on GLES translation layers. The video setting can
+      // still turn it off at runtime (it reloads the renderers).
+      if (Util.isAndroid() && OpenGlHelper.vboRegions) {
+         this.gameSettings.ofRenderRegions = true;
+      }
       this.framebufferMc = new Framebuffer(this.displayWidth, this.displayHeight, true);
       this.framebufferMc.setFramebufferColor(0.0F, 0.0F, 0.0F, 0.0F);
       this.registerMetadataSerializers();
@@ -1606,9 +1613,13 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       }
 
       this.mcProfiler.endSection();
-      // While a GUI is open the crosshair and block outline are not visible and clicks
-      // go to the screen, so the per-tick ray trace is wasted work on Android.
-      if (!(Util.isAndroid() && this.currentScreen != null)) {
+      // Android: renderWorld() runs the same ray trace with interpolated partialTicks
+      // right after this tick, and while a GUI is open the crosshair and block outline
+      // are not visible and clicks go to the screen. Only trace here when no world
+      // render will happen this frame (e.g. the loading screen), which halves the
+      // per-frame ray trace cost.
+      boolean androidTracesInRender = Util.isAndroid() && (this.currentScreen != null || !this.skipRenderWorld);
+      if (!androidTracesInRender) {
          this.entityRenderer.getMouseOver(1.0F);
       }
       this.mcProfiler.startSection("gameMode");
@@ -2592,7 +2603,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
    }
 
    public static long getSystemTime() {
-      return Sys.getTime() * 1000L / Sys.getTimerResolution();
+      // Sys.getTime()/getTimerResolution() are two JNI calls each time and this is
+      // called every frame from many render paths. nanoTime is monotonic and has
+      // the same "elapsed milliseconds" semantics.
+      return System.nanoTime() / 1000000L;
    }
 
    public boolean isFullScreen() {

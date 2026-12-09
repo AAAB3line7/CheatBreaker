@@ -4,7 +4,6 @@ import com.cheatbreaker.client.CheatBreaker;
 import com.cheatbreaker.client.event.BlockIntEvent;
 import java.util.BitSet;
 import java.util.List;
-import java.util.Optional;
 import net.minecraft.block.Block;
 import net.minecraft.block.Block.EnumOffsetType;
 import net.minecraft.block.state.IBlockState;
@@ -35,6 +34,9 @@ import net.optifine.shaders.Shaders;
 public class BlockModelRenderer {
    public static float aoLightValueOpaque = 0.2F;
    public static boolean separateAoLightValue = false;
+   // One BlockIntEvent per thread: the event is dispatched synchronously and the
+   // handlers only read it, so it does not need to be allocated per rendered block.
+   private static final ThreadLocal<BlockIntEvent> BLOCK_EVENT = ThreadLocal.withInitial(() -> new BlockIntEvent(null, 0, 0, 0));
    public static EnumWorldBlockLayer[] OVERLAY_LAYERS = new EnumWorldBlockLayer[]{
       EnumWorldBlockLayer.CUTOUT, EnumWorldBlockLayer.CUTOUT_MIPPED, EnumWorldBlockLayer.TRANSLUCENT
    };
@@ -55,10 +57,18 @@ public class BlockModelRenderer {
       IBlockAccess blockAccessIn, IBakedModel modelIn, IBlockState blockStateIn, BlockPos blockPosIn, WorldRenderer worldRendererIn, boolean checkSides
    ) {
       boolean flag = Minecraft.isAmbientOcclusionEnabled() && blockStateIn.getBlock().getLightValue() == 0 && modelIn.isAmbientOcclusion();
-      BlockIntEvent blockIntEvent = new BlockIntEvent(blockStateIn.getBlock(), blockPosIn.getX(), blockPosIn.getY(), blockPosIn.getZ());
-      Optional.ofNullable(CheatBreaker.getInstance()).ifPresent(cheatBreaker -> cheatBreaker.getEventBus().handleEvent(blockIntEvent));
-      if (blockIntEvent.isFlag()) {
-         return false;
+      CheatBreaker cheatBreaker = CheatBreaker.getInstance();
+      if (cheatBreaker != null) {
+         BlockIntEvent blockIntEvent = BLOCK_EVENT.get();
+         blockIntEvent.block = blockStateIn.getBlock();
+         blockIntEvent.intValue1 = blockPosIn.getX();
+         blockIntEvent.intValue2 = blockPosIn.getY();
+         blockIntEvent.intValue3 = blockPosIn.getZ();
+         blockIntEvent.setFlag(false);
+         cheatBreaker.getEventBus().handleEvent(blockIntEvent);
+         if (blockIntEvent.isFlag()) {
+            return false;
+         }
       }
 
       try {
@@ -102,10 +112,11 @@ public class BlockModelRenderer {
       RenderEnv renderEnv = worldRenderer.getRenderEnv(blockState, blockPos);
       EnumWorldBlockLayer blockLayer = worldRenderer.getBlockLayer();
 
+      BlockPos.MutableBlockPos offset = renderEnv.getOffsetPos();
       for (EnumFacing enumFacing : EnumFacing.VALUES) {
          List faceQuads = bakedModel.getFaceQuads(enumFacing);
          if (!faceQuads.isEmpty()) {
-            BlockPos offset = blockPos.offset(enumFacing);
+            offset.set(blockPos.getX() + enumFacing.getFrontOffsetX(), blockPos.getY() + enumFacing.getFrontOffsetY(), blockPos.getZ() + enumFacing.getFrontOffsetZ());
             if (!flag || block.shouldSideBeRendered(blockAccess, offset, enumFacing)) {
                faceQuads = BlockModelCustomizer.getRenderQuads(faceQuads, blockAccess, blockState, blockPos, enumFacing, blockLayer, 0L, renderEnv);
                this.renderQuadsSmooth(blockAccess, blockState, blockPos, worldRenderer, faceQuads, renderEnv);
@@ -137,10 +148,11 @@ public class BlockModelRenderer {
       RenderEnv renderEnv = worldRenderer.getRenderEnv(blockState, blockPos);
       EnumWorldBlockLayer blockLayer = worldRenderer.getBlockLayer();
 
+      BlockPos.MutableBlockPos offset = renderEnv.getOffsetPos();
       for (EnumFacing enumFacing : EnumFacing.VALUES) {
          List faceQuads = bakedModel.getFaceQuads(enumFacing);
          if (!faceQuads.isEmpty()) {
-            BlockPos offset = blockPos.offset(enumFacing);
+            offset.set(blockPos.getX() + enumFacing.getFrontOffsetX(), blockPos.getY() + enumFacing.getFrontOffsetY(), blockPos.getZ() + enumFacing.getFrontOffsetZ());
             if (!flag || block.shouldSideBeRendered(blockAccess, offset, enumFacing)) {
                int mixedBrightnessForBlock = block.getMixedBrightnessForBlock(blockAccess, offset);
                faceQuads = BlockModelCustomizer.getRenderQuads(faceQuads, blockAccess, blockState, blockPos, enumFacing, blockLayer, 0L, renderEnv);
@@ -482,6 +494,19 @@ public class BlockModelRenderer {
    public static class AmbientOcclusionFace {
       public float[] vertexColorMultiplier = new float[4];
       public int[] vertexBrightness = new int[4];
+      // Reused neighbour positions: this used to allocate ~10 BlockPos per rendered face.
+      // One AmbientOcclusionFace lives in each RenderEnv, i.e. per thread.
+      private final BlockPos.MutableBlockPos aoPosFace = new BlockPos.MutableBlockPos();
+      private final BlockPos.MutableBlockPos aoPos0 = new BlockPos.MutableBlockPos();
+      private final BlockPos.MutableBlockPos aoPos1 = new BlockPos.MutableBlockPos();
+      private final BlockPos.MutableBlockPos aoPos2 = new BlockPos.MutableBlockPos();
+      private final BlockPos.MutableBlockPos aoPos3 = new BlockPos.MutableBlockPos();
+      private final BlockPos.MutableBlockPos aoPosTmp = new BlockPos.MutableBlockPos();
+      private final BlockPos.MutableBlockPos aoPosNeighbor = new BlockPos.MutableBlockPos();
+
+      private static BlockPos offset(BlockPos.MutableBlockPos out, BlockPos base, EnumFacing facing) {
+         return out.set(base.getX() + facing.getFrontOffsetX(), base.getY() + facing.getFrontOffsetY(), base.getZ() + facing.getFrontOffsetZ());
+      }
 
       public AmbientOcclusionFace() {
          this((BlockModelRenderer)null);
@@ -505,12 +530,12 @@ public class BlockModelRenderer {
       public void updateVertexBrightness(
          IBlockAccess blockAccessIn, Block blockIn, BlockPos blockPosIn, EnumFacing facingIn, float[] quadBounds, BitSet boundsFlags
       ) {
-         BlockPos blockPos = boundsFlags.get(0) ? blockPosIn.offset(facingIn) : blockPosIn;
+         BlockPos blockPos = boundsFlags.get(0) ? offset(this.aoPosFace, blockPosIn, facingIn) : blockPosIn;
          BlockModelRenderer.EnumNeighborInfo neighbourInfo = BlockModelRenderer.EnumNeighborInfo.getNeighbourInfo(facingIn);
-         BlockPos offset = blockPos.offset(neighbourInfo.enumFacingArray[0]);
-         BlockPos offset2 = blockPos.offset(neighbourInfo.enumFacingArray[1]);
-         BlockPos offset3 = blockPos.offset(neighbourInfo.enumFacingArray[2]);
-         BlockPos offset4 = blockPos.offset(neighbourInfo.enumFacingArray[3]);
+         BlockPos offset = offset(this.aoPos0, blockPos, neighbourInfo.enumFacingArray[0]);
+         BlockPos offset2 = offset(this.aoPos1, blockPos, neighbourInfo.enumFacingArray[1]);
+         BlockPos offset3 = offset(this.aoPos2, blockPos, neighbourInfo.enumFacingArray[2]);
+         BlockPos offset4 = offset(this.aoPos3, blockPos, neighbourInfo.enumFacingArray[3]);
          int mixedBrightnessForBlock = blockIn.getMixedBrightnessForBlock(blockAccessIn, offset);
          int mixedBrightnessForBlock2 = blockIn.getMixedBrightnessForBlock(blockAccessIn, offset2);
          int mixedBrightnessForBlock3 = blockIn.getMixedBrightnessForBlock(blockAccessIn, offset3);
@@ -529,7 +554,7 @@ public class BlockModelRenderer {
             f = fixAoLightValue;
             n = mixedBrightnessForBlock;
          } else {
-            BlockPos offset5 = offset.offset(neighbourInfo.enumFacingArray[2]);
+            BlockPos offset5 = offset(this.aoPosTmp, offset, neighbourInfo.enumFacingArray[2]);
             f = BlockModelRenderer.fixAoLightValue(blockAccessIn.getBlockState(offset5).getBlock().getAmbientOcclusionLightValue());
             n = blockIn.getMixedBrightnessForBlock(blockAccessIn, offset5);
          }
@@ -540,7 +565,7 @@ public class BlockModelRenderer {
             f2 = fixAoLightValue;
             n2 = mixedBrightnessForBlock;
          } else {
-            BlockPos offset5 = offset.offset(neighbourInfo.enumFacingArray[3]);
+            BlockPos offset5 = offset(this.aoPosTmp, offset, neighbourInfo.enumFacingArray[3]);
             f2 = BlockModelRenderer.fixAoLightValue(blockAccessIn.getBlockState(offset5).getBlock().getAmbientOcclusionLightValue());
             n2 = blockIn.getMixedBrightnessForBlock(blockAccessIn, offset5);
          }
@@ -551,7 +576,7 @@ public class BlockModelRenderer {
             f3 = fixAoLightValue2;
             n3 = mixedBrightnessForBlock2;
          } else {
-            BlockPos offset5 = offset2.offset(neighbourInfo.enumFacingArray[2]);
+            BlockPos offset5 = offset(this.aoPosTmp, offset2, neighbourInfo.enumFacingArray[2]);
             f3 = BlockModelRenderer.fixAoLightValue(blockAccessIn.getBlockState(offset5).getBlock().getAmbientOcclusionLightValue());
             n3 = blockIn.getMixedBrightnessForBlock(blockAccessIn, offset5);
          }
@@ -562,14 +587,15 @@ public class BlockModelRenderer {
             f4 = fixAoLightValue2;
             n4 = mixedBrightnessForBlock2;
          } else {
-            BlockPos offset5 = offset2.offset(neighbourInfo.enumFacingArray[3]);
+            BlockPos offset5 = offset(this.aoPosTmp, offset2, neighbourInfo.enumFacingArray[3]);
             f4 = BlockModelRenderer.fixAoLightValue(blockAccessIn.getBlockState(offset5).getBlock().getAmbientOcclusionLightValue());
             n4 = blockIn.getMixedBrightnessForBlock(blockAccessIn, offset5);
          }
 
          int mixedBrightnessForBlock5 = blockIn.getMixedBrightnessForBlock(blockAccessIn, blockPosIn);
-         if (boundsFlags.get(0) || !blockAccessIn.getBlockState(blockPosIn.offset(facingIn)).getBlock().isOpaqueCube()) {
-            mixedBrightnessForBlock5 = blockIn.getMixedBrightnessForBlock(blockAccessIn, blockPosIn.offset(facingIn));
+         BlockPos posFacing = offset(this.aoPosNeighbor, blockPosIn, facingIn);
+         if (boundsFlags.get(0) || !blockAccessIn.getBlockState(posFacing).getBlock().isOpaqueCube()) {
+            mixedBrightnessForBlock5 = blockIn.getMixedBrightnessForBlock(blockAccessIn, posFacing);
          }
 
          float f5 = boundsFlags.get(0)
