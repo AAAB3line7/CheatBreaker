@@ -188,6 +188,8 @@ public class GameSettings {
    public int particleSetting;
    public boolean ofLazyChunkLoading = Config.isSingleProcessor();
    public boolean ofRenderRegions = false;
+   // True when optionsof.txt contained an explicit value, so Android defaults never override the user's choice.
+   public boolean ofRenderRegionsLoaded;
    public boolean ofSmartAnimations = false;
    public float ofAoLevel = 1.0F;
    public int ofAaLevel = 0;
@@ -2462,6 +2464,7 @@ public class GameSettings {
 
                if (split[0].equals("ofRenderRegions") && split.length >= 2) {
                   this.ofRenderRegions = Boolean.valueOf(split[1]);
+                  this.ofRenderRegionsLoaded = true;
                }
 
                if (split[0].equals("ofSmartAnimations") && split.length >= 2) {

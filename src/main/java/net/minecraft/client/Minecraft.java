@@ -421,10 +421,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       this.createDisplay();
       OpenGlHelper.initializeTextures();
       // Android: submit terrain per 256x256 region with glMultiDrawArrays instead of
-      // one draw + array-pointer setup per chunk. This removes most of the per-chunk
-      // GL calls, which dominate on GLES translation layers. The video setting can
-      // still turn it off at runtime (it reloads the renderers).
-      if (Util.isAndroid() && OpenGlHelper.vboRegions) {
+      // one draw + array-pointer setup per chunk. Only applied when the user never
+      // saved an explicit value, so turning Render Regions off in the video settings
+      // is respected on the next launch.
+      if (Util.isAndroid() && OpenGlHelper.vboRegions && !this.gameSettings.ofRenderRegionsLoaded) {
          this.gameSettings.ofRenderRegions = true;
       }
       this.framebufferMc = new Framebuffer(this.displayWidth, this.displayHeight, true);
