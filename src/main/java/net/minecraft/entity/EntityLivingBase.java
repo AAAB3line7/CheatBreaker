@@ -441,8 +441,11 @@ public abstract class EntityLivingBase extends Entity {
       this.revengeTimer = tagCompund.getInteger("HurtByTimestamp");
    }
 
+   // Stateless event, dispatched for every living entity every tick.
+   private static final SimpleEvent8 POTION_EVENT = new SimpleEvent8();
+
    public void updatePotionEffects() {
-      CheatBreaker.getInstance().getEventBus().handleEvent(new SimpleEvent8());
+      CheatBreaker.getInstance().getEventBus().handleEvent(POTION_EVENT);
       Iterator iterator = this.activePotionsMap.keySet().iterator();
 
       while (iterator.hasNext()) {
@@ -1148,9 +1151,11 @@ public abstract class EntityLivingBase extends Entity {
       if (this.isServerWorld()) {
          if (!this.isInWater() || this instanceof EntityPlayer && ((EntityPlayer)this).capabilities.isFlying) {
             if (!this.isInLava() || this instanceof EntityPlayer && ((EntityPlayer)this).capabilities.isFlying) {
-               float f = 0.91F;
+               // The ground block below is the same for both lookups (moveFlying
+               // does not change the position), so query its slipperiness once.
+               float groundFriction = 0.91F;
                if (this.onGround) {
-                  f = this.worldObj
+                  groundFriction = this.worldObj
                         .getBlockState(
                            new BlockPos(
                               MathHelper.floor_double(this.posX),
@@ -1163,6 +1168,7 @@ public abstract class EntityLivingBase extends Entity {
                      * 0.91F;
                }
 
+               float f = groundFriction;
                float f2 = 0.16277136F / (f * f * f);
                float f3;
                if (this.onGround) {
@@ -1172,20 +1178,7 @@ public abstract class EntityLivingBase extends Entity {
                }
 
                this.moveFlying(strafe, forward, f3);
-               f = 0.91F;
-               if (this.onGround) {
-                  f = this.worldObj
-                        .getBlockState(
-                           new BlockPos(
-                              MathHelper.floor_double(this.posX),
-                              MathHelper.floor_double(this.getEntityBoundingBox().minY) - 1,
-                              MathHelper.floor_double(this.posZ)
-                           )
-                        )
-                        .getBlock()
-                        .slipperiness
-                     * 0.91F;
-               }
+               f = groundFriction;
 
                if (this.isOnLadder()) {
                   float f4 = 0.15F;
@@ -1207,11 +1200,9 @@ public abstract class EntityLivingBase extends Entity {
                   this.motionY = 0.2;
                }
 
+               BlockPos chunkPos = new BlockPos((int)this.posX, 0, (int)this.posZ);
                if (this.worldObj.isRemote
-                  && (
-                     !this.worldObj.isBlockLoaded(new BlockPos((int)this.posX, 0, (int)this.posZ))
-                        || !this.worldObj.getChunkFromBlockCoords(new BlockPos((int)this.posX, 0, (int)this.posZ)).isLoaded()
-                  )) {
+                  && (!this.worldObj.isBlockLoaded(chunkPos) || !this.worldObj.getChunkFromBlockCoords(chunkPos).isLoaded())) {
                   if (this.posY > 0.0) {
                      this.motionY = -0.1;
                   } else {

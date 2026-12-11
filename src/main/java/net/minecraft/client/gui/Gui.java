@@ -102,17 +102,44 @@ public class Gui {
       fontRendererIn.drawStringWithShadow(text, x, y, color);
    }
 
+   // Batches consecutive icon draws (hearts, armour, food, air) into a single
+   // draw call. Only safe while the same texture, colour and blend state stay
+   // bound and nothing else draws in between.
+   public static boolean batchTexturedModalRect;
+   private static WorldRenderer batchTexturedRenderer;
+
    public void drawTexturedModalRect(int x, int y, int textureX, int textureY, int width, int height) {
       float f = 0.00390625F;
       float f2 = 0.00390625F;
-      Tessellator instance = Tessellator.getInstance();
-      WorldRenderer worldRenderer = instance.getWorldRenderer();
-      worldRenderer.begin(7, DefaultVertexFormats.POSITION_TEX);
-      worldRenderer.pos(x + 0, y + height, zLevel).tex((textureX + 0) * f, (textureY + height) * f2).endVertex();
-      worldRenderer.pos(x + width, y + height, zLevel).tex((textureX + width) * f, (textureY + height) * f2).endVertex();
-      worldRenderer.pos(x + width, y + 0, zLevel).tex((textureX + width) * f, (textureY + 0) * f2).endVertex();
-      worldRenderer.pos(x + 0, y + 0, zLevel).tex((textureX + 0) * f, (textureY + 0) * f2).endVertex();
-      instance.draw();
+      if (batchTexturedModalRect) {
+         WorldRenderer worldRenderer = batchTexturedRenderer;
+         if (worldRenderer == null) {
+            worldRenderer = Tessellator.getInstance().getWorldRenderer();
+            worldRenderer.begin(7, DefaultVertexFormats.POSITION_TEX);
+            batchTexturedRenderer = worldRenderer;
+         }
+
+         worldRenderer.pos(x + 0, y + height, zLevel).tex((textureX + 0) * f, (textureY + height) * f2).endVertex();
+         worldRenderer.pos(x + width, y + height, zLevel).tex((textureX + width) * f, (textureY + height) * f2).endVertex();
+         worldRenderer.pos(x + width, y + 0, zLevel).tex((textureX + width) * f, (textureY + 0) * f2).endVertex();
+         worldRenderer.pos(x + 0, y + 0, zLevel).tex((textureX + 0) * f, (textureY + 0) * f2).endVertex();
+      } else {
+         Tessellator instance = Tessellator.getInstance();
+         WorldRenderer worldRenderer = instance.getWorldRenderer();
+         worldRenderer.begin(7, DefaultVertexFormats.POSITION_TEX);
+         worldRenderer.pos(x + 0, y + height, zLevel).tex((textureX + 0) * f, (textureY + height) * f2).endVertex();
+         worldRenderer.pos(x + width, y + height, zLevel).tex((textureX + width) * f, (textureY + height) * f2).endVertex();
+         worldRenderer.pos(x + width, y + 0, zLevel).tex((textureX + width) * f, (textureY + 0) * f2).endVertex();
+         worldRenderer.pos(x + 0, y + 0, zLevel).tex((textureX + 0) * f, (textureY + 0) * f2).endVertex();
+         instance.draw();
+      }
+   }
+
+   public static void flushTexturedModalRectBatch() {
+      if (batchTexturedRenderer != null) {
+         Tessellator.getInstance().draw();
+         batchTexturedRenderer = null;
+      }
    }
 
    public void drawTexturedModalRect(float xCoord, float yCoord, int minU, int minV, int maxU, int maxV) {

@@ -420,8 +420,11 @@ public class BlockModelRenderer {
       Tessellator instance = Tessellator.getInstance();
       WorldRenderer worldRenderer = instance.getWorldRenderer();
 
+      // One begin/draw for the whole model: putColor/putNormal/putSprite all
+      // target the last four vertices, so the quads stay independent.
+      worldRenderer.begin(7, DefaultVertexFormats.ITEM);
+
       for (BakedQuad bakedQuad : listQuads) {
-         worldRenderer.begin(7, DefaultVertexFormats.ITEM);
          worldRenderer.addVertexData(bakedQuad.getVertexData());
          worldRenderer.putSprite(bakedQuad.getSprite());
          if (bakedQuad.hasTintIndex()) {
@@ -432,8 +435,11 @@ public class BlockModelRenderer {
 
          Vec3i directionVec = bakedQuad.getFace().getDirectionVec();
          worldRenderer.putNormal(directionVec.getX(), directionVec.getY(), directionVec.getZ());
-         instance.draw();
       }
+
+      // draw() also clears the builder's isDrawing flag; reset() alone would
+      // leave it set for an empty quad list and the next begin() would throw.
+      instance.draw();
    }
 
    public static float fixAoLightValue(float f) {

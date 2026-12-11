@@ -161,6 +161,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    // Per-column rain cache: biome and precipitation height only change when the
    // player moves or the world changes, so they are refreshed at most every 10
    // ticks instead of being looked up 441 times every frame while it rains.
+   private final MutableBlockPos rainParticlePos = new MutableBlockPos();
    private final BiomeGenBase[] rainColumnBiome = new BiomeGenBase[1024];
    private final int[] rainColumnHeight = new int[1024];
    private int rainColumnBaseX = Integer.MIN_VALUE;
@@ -232,6 +233,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    public MapItemRenderer theMapItemRenderer;
    public DynamicTexture lightmapTexture;
    public ResourceLocation locationLightMap;
+   public boolean lightmapParamsSet;
    public int[] lightmapColors;
    public static ResourceLocation motionblurJson = new ResourceLocation("shaders/post/motionblur.json");
    public static ResourceLocation lunarMotionblurJson = new ResourceLocation("shaders/post/lunar_motionblur.json");
@@ -265,6 +267,19 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 
    public boolean isShaderActive() {
       return OpenGlHelper.shadersSupported && this.theShaderGroup != null;
+   }
+
+   /**
+    * True when the frame has no framebuffer consumers (no shader pack, no post
+    * processing chain) and can be drawn straight into the back buffer. Android
+    * keeps the main framebuffer while a GUI is open because the world cache is
+    * captured from it.
+    */
+   public boolean isDirectRender() {
+      return !Config.isShaders()
+         && this.shaderGroup == null
+         && !this.isShaderActive()
+         && !(Util.isAndroid() && this.mc.currentScreen != null);
    }
 
    public void stopUseShader() {
@@ -884,10 +899,15 @@ public class EntityRenderer implements IResourceManagerReloadListener {
       GlStateManager.translate(8.0F, 8.0F, 8.0F);
       GlStateManager.matrixMode(5888);
       this.mc.getTextureManager().bindTexture(this.locationLightMap);
-      GL11.glTexParameteri(3553, 10241, 9729);
-      GL11.glTexParameteri(3553, 10240, 9729);
-      GL11.glTexParameteri(3553, 10242, 33071);
-      GL11.glTexParameteri(3553, 10243, 33071);
+      if (!this.lightmapParamsSet) {
+         // The lightmap filter/wrap parameters never change; setting them on every
+         // block layer was 4 GL calls per layer per frame.
+         this.lightmapParamsSet = true;
+         GL11.glTexParameteri(3553, 10241, 9729);
+         GL11.glTexParameteri(3553, 10240, 9729);
+         GL11.glTexParameteri(3553, 10242, 33071);
+         GL11.glTexParameteri(3553, 10243, 33071);
+      }
       GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
       GlStateManager.enableTexture2D();
       GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
@@ -1182,7 +1202,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                   GlStateManager.popMatrix();
                }
 
-               this.mc.getFramebuffer().bindFramebuffer(true);
+               if (!this.isDirectRender()) {
+                  this.mc.getFramebuffer().bindFramebuffer(true);
+               }
             }
 
             this.renderEndNanoTime = System.nanoTime();
@@ -1334,6 +1356,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    }
 
    public void renderWorld(float partialTicks, long finishTimeNano) {
+      // The camera matrices change with every pass; only reuse them once
+      // ActiveRenderInfo has re-read them for this frame.
+      ActiveRenderInfo.matricesValid = false;
       this.updateLightmap(partialTicks);
       if (this.mc.getRenderViewEntity() == null) {
          this.mc.setRenderViewEntity(this.mc.thePlayer);
@@ -1744,10 +1769,14 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 
             for (int i = 0; i < n2; i++) {
                BlockPos precipitationHeight = theWorld.getPrecipitationHeight(
-                  blockPos.add(this.random.nextInt(b) - this.random.nextInt(b), 0, this.random.nextInt(b) - this.random.nextInt(b))
+                  this.rainParticlePos.set(
+                     blockPos.getX() + this.random.nextInt(b) - this.random.nextInt(b),
+                     blockPos.getY(),
+                     blockPos.getZ() + this.random.nextInt(b) - this.random.nextInt(b)
+                  )
                );
                BiomeGenBase biomeGenForCoords = theWorld.getBiomeGenForCoords(precipitationHeight);
-               BlockPos down = precipitationHeight.down();
+               BlockPos down = this.rainParticlePos.set(precipitationHeight.getX(), precipitationHeight.getY() - 1, precipitationHeight.getZ());
                Block block = theWorld.getBlockState(down).getBlock();
                if (precipitationHeight.getY() <= blockPos.getY() + b && precipitationHeight.getY() >= blockPos.getY() - b && biomeGenForCoords.canRain() && biomeGenForCoords.getFloatTemperature(precipitationHeight) >= 0.15F
                   || simpleEvent47.isFlag()) {
@@ -1850,6 +1879,12 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 
          byte b2 = -1;
          float f = this.rendererUpdateCount + partialTicks;
+         // Horizontal camera direction; columns well behind the camera can
+         // never contribute a pixel, so skip their geometry entirely.
+         float viewYaw = (renderViewEntity.prevRotationYaw + (renderViewEntity.rotationYaw - renderViewEntity.prevRotationYaw) * partialTicks)
+            * (float) (Math.PI / 180.0);
+         float viewDirX = -MathHelper.sin(viewYaw);
+         float viewDirZ = MathHelper.cos(viewYaw);
          worldRenderer.setTranslation(-d, -d2, -d3);
          GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
          MutableBlockPos mutableBlockPos = new MutableBlockPos();
@@ -1880,6 +1915,13 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                BiomeGenBase biomeGenForCoords = this.rainColumnBiome[n5];
                int n6 = biomeGenForCoords != null ? this.rainColumnHeight[n5] : -1;
                if (n6 >= 0) {
+                  double relX = j + 0.5D - d;
+                  double relZ = i + 0.5D - d3;
+                  double relDistSq = relX * relX + relZ * relZ;
+                  if (relDistSq > 4.0D && relX * viewDirX + relZ * viewDirZ < -0.34D * Math.sqrt(relDistSq)) {
+                     continue;
+                  }
+
                   int n7 = n2 - b;
                   int n8 = n2 + b;
                   if (n7 < n6) {

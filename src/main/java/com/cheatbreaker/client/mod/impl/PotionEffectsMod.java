@@ -291,8 +291,10 @@ public class PotionEffectsMod extends AbstractHudMod {
       return n2 & 16777215 | n3 << 24;
    }
 
+   private static final Pattern COLOR_CODE = Pattern.compile("(?i)§[0-9A-F]");
+
    public String stripColors(String str) {
-      return str == null ? null : Pattern.compile("(?i)§[0-9A-F]").matcher(str).replaceAll("§r");
+      return str == null ? null : COLOR_CODE.matcher(str).replaceAll("§r");
    }
 
    @Override

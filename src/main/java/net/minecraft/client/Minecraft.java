@@ -289,6 +289,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
    public boolean renderChunksMany = true;
    public boolean inGameHasFocus;
    public long debugUpdateTime = getSystemTime();
+   public long profileNextCheck;
+   public long profileWindowStart;
+   public int profileFrames;
+   public boolean profileForced;
    public int joinPlayerCounter;
    public long prevFrameTime = -1L;
    public String debugProfilerName = "root";
@@ -1053,7 +1057,14 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       this.mcProfiler.startSection("render");
       GlStateManager.pushMatrix();
       GlStateManager.clear(16640);
-      this.framebufferMc.bindFramebuffer(true);
+      // Without shaders or post-processing nothing reads the main framebuffer
+      // texture, so draw straight into the back buffer and skip the full-screen
+      // blit at the end of the frame.
+      boolean directRender = this.entityRenderer.isDirectRender();
+      if (!directRender) {
+         this.framebufferMc.bindFramebuffer(true);
+      }
+
       this.mcProfiler.startSection("display");
       GlStateManager.enableTexture2D();
       if (this.thePlayer != null && this.thePlayer.isEntityInsideOpaqueBlock()) {
@@ -1082,16 +1093,25 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
          this.mcProfiler.profilingEnabled = true;
          this.displayDebugInfo(l);
       } else {
-         this.mcProfiler.profilingEnabled = false;
+         if (!this.profileForced) {
+            this.mcProfiler.profilingEnabled = false;
+         }
+
          this.prevFrameTime = System.nanoTime();
       }
 
       this.guiAchievement.updateAchievementWindow();
-      this.framebufferMc.unbindFramebuffer();
+      if (!directRender) {
+         this.framebufferMc.unbindFramebuffer();
+      }
+
       GlStateManager.popMatrix();
-      GlStateManager.pushMatrix();
-      this.framebufferMc.framebufferRender(this.displayWidth, this.displayHeight);
-      GlStateManager.popMatrix();
+      if (!directRender) {
+         GlStateManager.pushMatrix();
+         this.framebufferMc.framebufferRender(this.displayWidth, this.displayHeight);
+         GlStateManager.popMatrix();
+      }
+
       this.mcProfiler.startSection("root");
       CheatBreaker.getInstance().getEventBus().handleEvent(this.simpleEvent49);
       this.updateDisplay();
@@ -1144,6 +1164,97 @@ public class Minecraft implements IThreadListener, IPlayerUsage {
       }
 
       this.mcProfiler.endSection();
+      this.dumpProfiler();
+   }
+
+   /**
+    * Temporary on-device profiler dump: while {@code ocb-profile.on} exists in the
+    * game directory, the vanilla profiler stays enabled and its top-level
+    * sections are logged every five seconds (average ms per frame).
+    */
+   private void dumpProfiler() {
+      // The vanilla profiler chart owns the profiler while it is open.
+      if (this.gameSettings.showDebugInfo && this.gameSettings.showDebugProfilerChart && !this.gameSettings.hideGUI) {
+         return;
+      }
+
+      long now = System.currentTimeMillis();
+      if (now >= this.profileNextCheck) {
+         this.profileNextCheck = now + 1000L;
+         boolean marker = Util.isAndroid() && new File(this.mcDataDir, "ocb-profile.on").isFile();
+         if (marker) {
+            this.mcProfiler.profilingEnabled = true;
+            this.profileForced = true;
+         } else if (this.profileForced) {
+            this.mcProfiler.profilingEnabled = false;
+            this.profileForced = false;
+            this.mcProfiler.profilingMap.clear();
+            this.profileFrames = 0;
+            this.profileWindowStart = 0L;
+            return;
+         }
+      }
+
+      if (!this.profileForced) {
+         return;
+      }
+
+      this.profileFrames++;
+      if (this.profileWindowStart == 0L) {
+         this.profileWindowStart = now;
+         return;
+      }
+
+      long elapsed = now - this.profileWindowStart;
+      if (elapsed < 5000L) {
+         return;
+      }
+
+      if (!this.mcProfiler.sectionList.isEmpty()) {
+         // Seen once after a GUI toggle: a section was started but never ended.
+         // Log what leaked, then reset so the following frames start clean.
+         logger.warn("[OCB-PROFILE] unbalanced profiler stack: " + this.mcProfiler.sectionList);
+         this.mcProfiler.clearProfiling();
+      }
+
+      double frames = this.profileFrames;
+      logger.info(
+         "[OCB-PROFILE] fps="
+            + Math.round(frames * 10000.0 / elapsed) / 10.0
+            + " frames="
+            + this.profileFrames
+            + " active="
+            + org.lwjgl.opengl.Display.isActive()
+            + " vao="
+            + OpenGlHelper.useVao()
+      );
+      java.util.List<Map.Entry<String, Long>> entries = new java.util.ArrayList<>(this.mcProfiler.profilingMap.entrySet());
+      entries.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+      int logged = 0;
+      for (Map.Entry<String, Long> entry : entries) {
+         String key = entry.getKey();
+         if (!key.equals("root") && !key.startsWith("root.")) {
+            continue;
+         }
+
+         double msPerFrame = entry.getValue() / frames / 1000000.0;
+         if (msPerFrame < 0.05 || logged >= 40) {
+            continue;
+         }
+
+         logged++;
+         logger.info(
+            "[OCB-PROFILE]   "
+               + (key.equals("root") ? "FRAME" : key.substring(5))
+               + "="
+               + Math.round(msPerFrame * 1000.0) / 1000.0
+               + "ms/frame"
+         );
+      }
+
+      this.mcProfiler.profilingMap.clear();
+      this.profileFrames = 0;
+      this.profileWindowStart = now;
    }
 
    public void updateDisplay() {

@@ -82,6 +82,56 @@ sha256 `94e43f9335e68b1e79b5d5ebe5097aae0673179ba010fea7bbbcca25db05c4cc`
 - `EventBus.handleEvent`：去掉每次分发的捕获 lambda（forEach → 增强 for，保持 COW 快照语义）。
 - `RendererLivingEntity.renderName`：`getStringWidth` 由两次计算改为一次。
 
+### build 15 内容（本工作树）
+- **VAO 区块绘制**（待做清单第 9 项）：`OpenGlHelper.vaoSupported` 在启动时探测
+  （GL30 可用则创建/绑定/删除一个 VAO 并检查 `glGetError`，失败回退；
+  游戏目录放 `ocb-no-vao.on` 可强制关闭）。`VboRenderList` 非区域路径为每个
+  `VertexBuffer` 缓存 VAO，区域路径为每个 `VboRegion` 缓存 VAO；新建 VAO 时显式
+  启用客户端数组（新 VAO 默认全部关闭），缓冲区扩容/删除时同步删除 VAO。
+  区域+VAO 路径下 `RenderGlobal.renderBlockLayer` 跳过默认 VAO 的客户端数组
+  enable/disable。
+- `EntityRenderer.enableLightmap`：灯光贴图过滤/环绕参数只设置一次（原来每层每帧
+  4 次 `glTexParameteri`）。
+- 临时性能采样：游戏目录放 `ocb-profile.on` 时启用原版 profiler，每 5 秒把顶层区段
+  平均耗时以 `[OCB-PROFILE]` 输出到日志；修正了按秒限流导致帧数少算的问题。
+- build 16/17 profiler 加固（真机实测崩过两次）：`Profiler` 只记录 owner 线程
+  （客户端 profiler 与 WorldClient 共享，区块重建等线程会并发调用）；
+  `endSection` 空栈保护；`clearProfiling` 同时清 `timestampList`（原来只清
+  `sectionList`，两栈长度会失衡）；`profilingSection` 空值兜底。每 5 秒检查残留
+  section 并打印 `[OCB-PROFILE] unbalanced profiler stack`。
+
+### build 18 内容（本工作树）
+- **无后处理时直绘屏幕**：`EntityRenderer.isDirectRender()`（无光影包、无后处理
+  ShaderGroup、非 GUI 世界缓存模式）。此时 `Minecraft.runGameLoop` 不绑定主
+  Framebuffer，也不做帧末全屏 blit，世界和 GUI 直接画到后备缓冲；同时跳过
+  `updateCameraAndRender` 里对主 FBO 的重新绑定。GUI 打开时（Android 世界缓存从
+  主 FBO 截图）仍走原路径。
+- **云层几何缓存**：检查发现分支里已有 OptiFine `CloudRenderer` 显示列表缓存
+  （20 tick 或颜色变化才重建），本次无需重复实现。
+- **雨雪 overdraw/几何控制**：`renderRainSnow` 按相机水平朝向剔除背后的雨列
+  （距离 >2 格、夹角超出视野），减少约三分之一的雨雪四边形；半透明层本身已按
+  由远到近排序并由深度测试拒绝被遮挡片元，继续压 overdraw 需要改变视觉效果。
+
+### build 19/20 内容（全量体检后的批量优化，2026-12-11）
+三份并行审计（渲染包、GUI/Mod 包、世界/实体包）后按清单实施：
+- **字体**：`CustomFontRenderer.wrapText/splitIntoLines` 增量测宽（原来每字符整行重测，O(n²)）；
+  纹理绑定走 `GlStateManager` 缓存；去掉每字符串 `glHint`；`FontRenderer` 动态文本缓存过期 10s→1s。
+- **HUD/GUI**：`ScaledResolution.get()` 每帧缓存；`drawArc/drawProgressRing` 去掉每段 `double[4]`；
+  圆角矩形 `GL_POLYGON`→`GL_TRIANGLE_FAN`（GLES 包装层不用再逐次细分）；
+  `GuiNewChat` 每帧清空 icon/highlight 列表、去掉 O(n²) 内层循环、用户名 replaceAll/split→字面量；
+  `TextLabel` 换行结果缓存；`KeyStrokeKey` 用整数拼 ARGB；chroma 颜色 5ms 缓存；
+  通知图标 `ResourceLocation` 静态化；心形闪烁事件每帧一次；药水/坐标/CPS 等 `replaceAll`→`replace` 或预编译。
+- **渲染**：每个区块的 `glGetFloat(GL_MODELVIEW)` 矩阵改为常量共享（原来每走 4 格对数千区块各查一次）；
+  `ClippingHelper` 复用 `ActiveRenderInfo` 当帧矩阵、viewport 不再查询 GL；
+  区块绘制 VAO（build 15 起）；半透明排序去掉 `Integer` 装箱；纹理 blur/mipmap 参数缓存；
+  `renderModelBrightnessColorQuads` 整个模型一次 draw；名牌 UUID/颜色/图标缓存；盔甲路径去 `String.format`；
+  `VisGraph` BFS 容器复用；液体渲染 `MutableBlockPos`；区块编译线程与 builder 数在 Android 上设上限。
+- **世界/实体**：`World.getWorldType` 缓存；`activeChunkSet` 改 `LongSet`（每 tick 省 289 个对象）；
+  光照邻居查询 `MutableBlockPos`；`getCollidingBoundingBoxes` 世界边界提到循环外；
+  实体列表 `removeAll` 大批量时改 identity set；`IteratorCache` 改线程本地；`isWet` 晴天提前返回；
+  `moveEntityWithHeading` 摩擦力只查一次；`doBlockCollisions`/`pushOutOfBlocks`/寻路节点复用坐标；
+  `updatePotionEffects` 事件对象复用。
+
 ### Vulkan 实验分支
 - 分支 `vulkan-experiment`（从 build 12 提交分出），提交 `fc8f065`。
 - 含 `com.cheatbreaker.client.util.VulkanProbe`（反射探测 LWJGL Vulkan 绑定、
@@ -125,8 +175,8 @@ sha256 `94e43f9335e68b1e79b5d5ebe5097aae0673179ba010fea7bbbcca25db05c4cc`
    `ofSmartAnimations` 在 Android 上默认开启的价值（当前 11 个动画精灵，收益小）。
 8. **实体渲染矩阵调用**：每个模型部件 push/rotate/pop + display list。
    可考虑把仅含平移的部件合并；风险中等。
-9. **VAO 用于区块/区域绘制**：GLES3 支持 VAO，可把每区域每层的
-   `setupArrayPointers` 5 次调用降为一次 VAO 绑定。需保持 GLES2 回退。
+9. ~~**VAO 用于区块/区域绘制**~~ ✅ build 15：每区域/每区块 VAO 缓存，GLES2 或
+   `ocb-no-vao.on` 时回退到 `setupArrayPointers`。
 
 ## 构建与交付命令
 

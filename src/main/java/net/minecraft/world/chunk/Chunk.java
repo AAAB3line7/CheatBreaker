@@ -1001,7 +1001,9 @@ public class Chunk {
    }
 
    public void enqueueRelightChecks() {
-      BlockPos blockPos = new BlockPos(this.xPosition << 4, 0, this.zPosition << 4);
+      int baseX = this.xPosition << 4;
+      int baseZ = this.zPosition << 4;
+      MutableBlockPos blockPos2 = new MutableBlockPos();
 
       for (int i = 0; i < 8; i++) {
          if (this.queuedLightChecks >= 4096) {
@@ -1014,18 +1016,22 @@ public class Chunk {
          this.queuedLightChecks++;
 
          for (int j = 0; j < 16; j++) {
-            BlockPos blockPos2 = blockPos.add(n2, (n << 4) + j, n3);
+            blockPos2.set(baseX + n2, (n << 4) + j, baseZ + n3);
             boolean flag = j == 0 || j == 15 || n2 == 0 || n2 == 15 || n3 == 0 || n3 == 15;
             if (this.storageArrays[n] == null && flag
                || this.storageArrays[n] != null && this.storageArrays[n].getBlockByExtId(n2, j, n3).getMaterial() == Material.air) {
-               for (EnumFacing enumFacing : EnumFacing.values()) {
-                  BlockPos offset = blockPos2.offset(enumFacing);
-                  if (this.worldObj.getBlockState(offset).getBlock().getLightValue() > 0) {
-                     this.worldObj.checkLight(offset);
+               int x = blockPos2.getX();
+               int y = blockPos2.getY();
+               int z = blockPos2.getZ();
+
+               for (EnumFacing enumFacing : EnumFacing.VALUES) {
+                  blockPos2.set(x + enumFacing.getFrontOffsetX(), y + enumFacing.getFrontOffsetY(), z + enumFacing.getFrontOffsetZ());
+                  if (this.worldObj.getBlockState(blockPos2).getBlock().getLightValue() > 0) {
+                     this.worldObj.checkLight(blockPos2);
                   }
                }
 
-               this.worldObj.checkLight(blockPos2);
+               this.worldObj.checkLight(blockPos2.set(x, y, z));
             }
          }
       }

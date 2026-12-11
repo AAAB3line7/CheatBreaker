@@ -14,6 +14,7 @@ import net.optifine.util.LinkedList;
 public class VboRegion {
    public EnumWorldBlockLayer layer = null;
    public int glBufferId = OpenGlHelper.glGenBuffers();
+   public int glVaoId = -1;
    public int capacity = 4096;
    public int positionTop = 0;
    public int sizeUsed;
@@ -188,6 +189,10 @@ public class VboRegion {
       OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_READ_BUFFER, 0);
       OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_WRITE_BUFFER, 0);
       OpenGlHelper.glDeleteBuffers(this.glBufferId);
+      if (this.glVaoId >= 0) {
+         org.lwjgl.opengl.GL30.glDeleteVertexArrays(this.glVaoId);
+         this.glVaoId = -1;
+      }
       this.bufferIndexVertex = Config.createDirectIntBuffer(n2);
       this.bufferCountVertex = Config.createDirectIntBuffer(n2);
       this.glBufferId = glGenBuffers;
@@ -212,13 +217,33 @@ public class VboRegion {
    }
 
    public void finishDraw(VboRenderList vboRenderList) {
-      this.bindBuffer();
-      vboRenderList.setupArrayPointers();
+      boolean useVao = OpenGlHelper.useVao() && !Config.isShaders();
+      if (useVao) {
+         if (this.glVaoId < 0) {
+            this.glVaoId = org.lwjgl.opengl.GL30.glGenVertexArrays();
+            org.lwjgl.opengl.GL30.glBindVertexArray(this.glVaoId);
+            this.bindBuffer();
+            vboRenderList.enableArrayStates();
+            vboRenderList.setupArrayPointers();
+            org.lwjgl.opengl.GL30.glBindVertexArray(0);
+            OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
+         }
+
+         org.lwjgl.opengl.GL30.glBindVertexArray(this.glVaoId);
+      } else {
+         this.bindBuffer();
+         vboRenderList.setupArrayPointers();
+      }
+
       ((Buffer)this.bufferIndexVertex).flip();
       ((Buffer)this.bufferCountVertex).flip();
       GlStateManager.glMultiDrawArrays(this.drawMode, this.bufferIndexVertex, this.bufferCountVertex);
       ((Buffer)this.bufferIndexVertex).limit(this.bufferIndexVertex.capacity());
       ((Buffer)this.bufferCountVertex).limit(this.bufferCountVertex.capacity());
+      if (useVao) {
+         org.lwjgl.opengl.GL30.glBindVertexArray(0);
+      }
+
       if (this.positionTop > this.sizeUsed * 11 / 10) {
          this.compactRanges(1);
       }
@@ -229,6 +254,10 @@ public class VboRegion {
    }
 
    public void deleteGlBuffers() {
+      if (this.glVaoId >= 0) {
+         org.lwjgl.opengl.GL30.glDeleteVertexArrays(this.glVaoId);
+         this.glVaoId = -1;
+      }
       if (this.glBufferId >= 0) {
          OpenGlHelper.glDeleteBuffers(this.glBufferId);
          this.glBufferId = -1;

@@ -307,12 +307,13 @@ public abstract class Render<T extends Entity> implements IEntityRenderer {
    public void renderLivingLabel(T entityIn, String str, double x, double y, double z, int maxDistance) {
       NametagMod nametagMod = CheatBreaker.getInstance().getModManager().nametagMod;
       PlayerDataManager playerDataManager = CheatBreaker.getInstance().getPlayerDataManager();
-      PlayerData findPlayerData2 = playerDataManager.findPlayerData2(entityIn.getUniqueID().toString());
+      String uniqueId = entityIn.getCachedUniqueIdString();
+      PlayerData findPlayerData2 = playerDataManager.findPlayerData2(uniqueId);
       boolean isEnabled = nametagMod.isEnabled();
       boolean flag = findPlayerData2 != null
          && isEnabled
          && (Boolean)nametagMod.showCheatbreakerLogo.getValue()
-         && (nametagMod.contains(str) || playerDataManager.checkString(entityIn.getUniqueID().toString(), false))
+         && (nametagMod.contains(str) || playerDataManager.checkString(uniqueId, false))
          && playerDataManager.checkString(str, true);
       boolean value = (Boolean)nametagMod.cheatbreakerLogoType.getValue();
       if (isEnabled && nametagMod.shownOwnNametag.getBooleanValue() || !entityIn.equals(Minecraft.getMinecraft().thePlayer)) {
@@ -409,22 +410,48 @@ public abstract class Render<T extends Entity> implements IEntityRenderer {
       renderBiped.modelBipedMain = modelBiped;
    }
 
+   // Nametag icons are static textures; building a ResourceLocation per icon per
+   // frame was pure string work in the entity render loop.
+   private static final ResourceLocation[] NAMETAG_CIRCLE_ICONS = new ResourceLocation[8];
+   private static final ResourceLocation[] NAMETAG_WHITE_ICONS = new ResourceLocation[8];
+   private static final java.util.Map<String, ResourceLocation> NAMETAG_SUBICONS = new java.util.HashMap<>();
+
+   private static ResourceLocation getNametagIcon(boolean circle, int index) {
+      ResourceLocation[] icons = circle ? NAMETAG_CIRCLE_ICONS : NAMETAG_WHITE_ICONS;
+      if (index >= 0 && index < icons.length && icons[index] != null) {
+         return icons[index];
+      }
+
+      ResourceLocation location = new ResourceLocation("client/icons/nametag/" + (circle ? "logo_circle_" : "logo_white_") + index + ".png");
+      if (index >= 0 && index < icons.length) {
+         icons[index] = location;
+      }
+
+      return location;
+   }
+
+   private static ResourceLocation getNametagSubIcon(String name) {
+      ResourceLocation location = NAMETAG_SUBICONS.get(name);
+      if (location == null) {
+         location = new ResourceLocation("client/icons/nametag/subicons/" + name + ".png");
+         NAMETAG_SUBICONS.put(name, location);
+      }
+
+      return location;
+   }
+
    public void render(
       int n, int n2, int n3, int n4, FontRenderer fontRenderer, String str, PlayerData playerData, NametagMod nametagMod, boolean flag, boolean flag2, int n5
    ) {
+      int textColor = nametagMod.textColor.getColorValue();
+      int renderedColor = nametagMod.stripColorFormatting.getBooleanValue()
+         ? (Math.min(n5, textColor >> 24 & 0xFF) << 24) | (textColor & 0xFFFFFF)
+         : (n5 & 0xFF) << 24 | 0xFFFFFF;
       fontRenderer.drawString(
          str,
          -(fontRenderer.getStringWidth(str) / 2 - (flag2 ? n3 : n4)),
          n2,
-         nametagMod.stripColorFormatting.getBooleanValue()
-            ? new Color(
-                  nametagMod.textColor.getColorValue() >> 16 & 0xFF,
-                  nametagMod.textColor.getColorValue() >> 8 & 0xFF,
-                  nametagMod.textColor.getColorValue() & 0xFF,
-                  Math.min(n5, nametagMod.textColor.getColorValue() >> 24 & 0xFF)
-               )
-               .getRGB()
-            : new Color(255, 255, 255, n5).getRGB(),
+         renderedColor,
          nametagMod.isEnabled() && nametagMod.textShadow.getBooleanValue()
       );
       if (playerData != null) {
@@ -436,25 +463,19 @@ public abstract class Render<T extends Entity> implements IEntityRenderer {
                if (nametagMod.textShadow.getBooleanValue()) {
                   if (flag2) {
                      GL11.glColor4f(f / 4.0F, f2 / 4.0F, f3 / 4.0F, n5 / 255.0F);
-                     RenderUtils.drawSquareTextureViaRenderEngine(
-                        new ResourceLocation("client/icons/nametag/logo_circle_" + i + ".png"), 3.6F, -(n * 2) / 2.0F + 1.0F, 0.0F
-                     );
+                     RenderUtils.drawSquareTextureViaRenderEngine(getNametagIcon(true, i), 3.6F, -(n * 2) / 2.0F + 1.0F, 0.0F);
                   } else {
                      GL11.glColor4f(f / 4.0F, f2 / 4.0F, f3 / 4.0F, n5 / 255.0F);
-                     RenderUtils.drawTexture(
-                        new ResourceLocation("client/icons/nametag/logo_white_" + i + ".png"), -(n * 2) / 2.0F + 1.0F, 1.0F, 13.0F, 7.0F
-                     );
+                     RenderUtils.drawTexture(getNametagIcon(false, i), -(n * 2) / 2.0F + 1.0F, 1.0F, 13.0F, 7.0F);
                   }
                }
 
                if (flag2) {
                   GL11.glColor4f(f, f2, f3, n5 / 255.0F);
-                  RenderUtils.drawSquareTextureViaRenderEngine(
-                     new ResourceLocation("client/icons/nametag/logo_circle_" + i + ".png"), 3.6F, -(n * 2) / 2.0F + 1.0F, 0.0F
-                  );
+                  RenderUtils.drawSquareTextureViaRenderEngine(getNametagIcon(true, i), 3.6F, -(n * 2) / 2.0F + 1.0F, 0.0F);
                } else {
                   GL11.glColor4f(f, f2, f3, n5 / 255.0F);
-                  RenderUtils.drawTexture(new ResourceLocation("client/icons/nametag/logo_white_" + i + ".png"), -(n * 2) / 2.0F, 0.0F, 13.0F, 7.0F);
+                  RenderUtils.drawTexture(getNametagIcon(false, i), -(n * 2) / 2.0F, 0.0F, 13.0F, 7.0F);
                }
             }
 
@@ -462,18 +483,12 @@ public abstract class Render<T extends Entity> implements IEntityRenderer {
                if (nametagMod.textShadow.getBooleanValue()) {
                   GL11.glColor4f(0.25F, 0.25F, 0.25F, n5 / 255.0F);
                   RenderUtils.drawTexture(
-                     new ResourceLocation("client/icons/nametag/subicons/" + playerData.getText2() + ".png"),
-                     -(n * 2) / 2.0F + 10.0F + 0.33333334F,
-                     -1.6666666F,
-                     4.3333335F,
-                     4.3333335F
+                     getNametagSubIcon(playerData.getText2()), -(n * 2) / 2.0F + 10.0F + 0.33333334F, -1.6666666F, 4.3333335F, 4.3333335F
                   );
                }
 
                GL11.glColor4f(1.0F, 1.0F, 1.0F, n5 / 255.0F);
-               RenderUtils.drawTexture(
-                  new ResourceLocation("client/icons/nametag/subicons/" + playerData.getText2() + ".png"), -(n * 2) / 2.0F + 10.0F, -2.0F, 4.3333335F, 4.3333335F
-               );
+               RenderUtils.drawTexture(getNametagSubIcon(playerData.getText2()), -(n * 2) / 2.0F + 10.0F, -2.0F, 4.3333335F, 4.3333335F);
             }
          }
       }

@@ -21,6 +21,13 @@ public class Profiler {
    public Map<String, Long> profilingMap = Maps.newHashMap();
    public boolean profilerGlobalEnabled = true;
    public boolean profilerLocalEnabled = this.profilerGlobalEnabled;
+   /**
+    * Thread whose section stack this profiler records. The client profiler is
+    * shared with the client world, and chunk rebuild workers call into the world
+    * concurrently; recording only one thread keeps the stack consistent (the
+    * vanilla code never noticed because the profiler is normally off).
+    */
+   public Thread ownerThread;
    public static final String SCHEDULED_EXECUTABLES = "scheduledExecutables";
    public static final String TICK = "tick";
    public static final String PRE_RENDER_ERRORS = "preRenderErrors";
@@ -36,6 +43,7 @@ public class Profiler {
       this.profilingMap.clear();
       this.profilingSection = "";
       this.sectionList.clear();
+      this.timestampList.clear();
       this.profilerLocalEnabled = this.profilerGlobalEnabled;
    }
 
@@ -61,7 +69,11 @@ public class Profiler {
          }
       }
 
-      if (this.profilerLocalEnabled && this.profilingEnabled) {
+      if (this.profilerLocalEnabled && this.profilingEnabled && this.isOwnerThread()) {
+         if (this.profilingSection == null) {
+            this.profilingSection = "";
+         }
+
          if (this.profilingSection.length() > 0) {
             this.profilingSection = this.profilingSection + ".";
          }
@@ -72,8 +84,18 @@ public class Profiler {
       }
    }
 
+   private boolean isOwnerThread() {
+      if (this.ownerThread == null) {
+         this.ownerThread = Thread.currentThread();
+      }
+
+      return Thread.currentThread() == this.ownerThread;
+   }
+
    public void endSection() {
-      if (this.profilerLocalEnabled && this.profilingEnabled) {
+      // toggling profiling on/off can leave a pop without its push; never let the
+      // profiler crash the game over an unbalanced stack.
+      if (this.profilerLocalEnabled && this.profilingEnabled && this.isOwnerThread() && !this.timestampList.isEmpty()) {
          long nanoTime = System.nanoTime();
          long l = this.timestampList.remove(this.timestampList.size() - 1);
          this.sectionList.remove(this.sectionList.size() - 1);
@@ -88,7 +110,8 @@ public class Profiler {
             logger.warn("Something's taking too long! '" + this.profilingSection + "' took aprox " + l2 / 1000000.0 + " ms");
          }
 
-         this.profilingSection = !this.sectionList.isEmpty() ? this.sectionList.get(this.sectionList.size() - 1) : "";
+         String parent = !this.sectionList.isEmpty() ? this.sectionList.get(this.sectionList.size() - 1) : "";
+         this.profilingSection = parent != null ? parent : "";
       }
    }
 

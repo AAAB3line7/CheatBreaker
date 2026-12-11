@@ -16,6 +16,8 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.IBlockAccess;
 
 public class WalkNodeProcessor extends NodeProcessor {
+   private static final ThreadLocal<MutableBlockPos> NODE_POS = ThreadLocal.withInitial(MutableBlockPos::new);
+   private static final ThreadLocal<MutableBlockPos> ENTITY_POS = ThreadLocal.withInitial(MutableBlockPos::new);
    public boolean canEnterDoors;
    public boolean canBreakDoors;
    public boolean avoidsWater;
@@ -163,8 +165,11 @@ public class WalkNodeProcessor extends NodeProcessor {
       boolean enterDoors
    ) {
       boolean flag = false;
-      BlockPos blockPos = new BlockPos(entityIn);
-      MutableBlockPos mutableBlockPos = new MutableBlockPos();
+      MutableBlockPos blockPos = ENTITY_POS.get();
+      blockPos.set(
+         MathHelper.floor_double(entityIn.posX), MathHelper.floor_double(entityIn.posY), MathHelper.floor_double(entityIn.posZ)
+      );
+      MutableBlockPos mutableBlockPos = NODE_POS.get();
 
       for (int i = x; i < x + sizeX; i++) {
          for (int j = y; j < y + sizeY; j++) {
@@ -186,10 +191,14 @@ public class WalkNodeProcessor extends NodeProcessor {
                      flag = true;
                   }
 
-                  if (entityIn.worldObj.getBlockState(mutableBlockPos).getBlock() instanceof BlockRailBase) {
-                     if (!(entityIn.worldObj.getBlockState(blockPos).getBlock() instanceof BlockRailBase)
-                        && !(entityIn.worldObj.getBlockState(blockPos.down()).getBlock() instanceof BlockRailBase)) {
-                        return -3;
+                  if (block instanceof BlockRailBase) {
+                     if (!(entityIn.worldObj.getBlockState(blockPos).getBlock() instanceof BlockRailBase)) {
+                        blockPos.y--;
+                        boolean railBelow = entityIn.worldObj.getBlockState(blockPos).getBlock() instanceof BlockRailBase;
+                        blockPos.y++;
+                        if (!railBelow) {
+                           return -3;
+                        }
                      }
                   } else if (!block.isPassable(blockaccessIn, mutableBlockPos) && (!breakDoors || !(block instanceof BlockDoor) || block.getMaterial() != Material.wood)) {
                      if (block instanceof BlockFence || block instanceof BlockFenceGate || block instanceof BlockWall) {

@@ -9,6 +9,29 @@ public class ScaledResolution {
    public int scaleFactor;
    public double scaledWidthD;
    public double scaledHeightD;
+   // Several HUD mods ask for a ScaledResolution every frame; the result only
+   // changes when the window, GUI scale or unicode flag changes.
+   private static ScaledResolution cached;
+   private static int cachedWidth = -1;
+   private static int cachedHeight = -1;
+   private static int cachedGuiScale = -1;
+   private static boolean cachedUnicode;
+
+   public static ScaledResolution get(Minecraft mc) {
+      if (cached == null
+         || cachedWidth != mc.displayWidth
+         || cachedHeight != mc.displayHeight
+         || cachedGuiScale != mc.gameSettings.guiScale
+         || cachedUnicode != mc.isUnicode()) {
+         cached = new ScaledResolution(mc);
+         cachedWidth = mc.displayWidth;
+         cachedHeight = mc.displayHeight;
+         cachedGuiScale = mc.gameSettings.guiScale;
+         cachedUnicode = mc.isUnicode();
+      }
+
+      return cached;
+   }
 
    public ScaledResolution(Minecraft mc) {
       this.scaledWidth = mc.displayWidth;

@@ -426,6 +426,10 @@ public class GuiNewChat extends Gui {
 
             GL11.glTranslatef(0.0F, hudHeight, 0.0F);
             GL11.glScalef(chatScale, chatScale, 1.0F);
+            // These lists are rebuilt every frame; without the clear they grew
+            // without bound and every contains() got slower over time.
+            this.iconLines.clear();
+            this.highlightedLines.clear();
 
             for (int i = 0; i + this.scrollPos < this.drawnChatLines.size() && i < lineCount; i++) {
                ChatLine chatLine = this.drawnChatLines.get(this.trackLineIndex(i + this.scrollPos));
@@ -459,7 +463,9 @@ public class GuiNewChat extends Gui {
                         float f2 = flag3 ? 17.0F : 0.0F;
                         if (this.mc.currentScreen instanceof GuiChat && chatMod.showBackground.getValue().equals("While Typing")
                            || chatMod.showBackground.getValue().equals("ON")) {
-                           int n7 = this.highlightedLines.contains(chatLine) ? -1431699456 : chatMod.backgroundColor.getColorValue();
+                           int n7 = chatLine instanceof ClientChatLine && ((ClientChatLine)chatLine).isHighlighted()
+                              ? -1431699456
+                              : chatMod.backgroundColor.getColorValue();
                            int n8 = (int)((chatMod.backgroundColor.getColorValue() >> 24 & 0xFF) * (n5 / 255.0F));
                            int n9 = n7 >> 16 & 0xFF;
                            int n10 = n7 >> 8 & 0xFF;
@@ -467,31 +473,31 @@ public class GuiNewChat extends Gui {
                            int n12 = chatMod.backgroundWidthType.getValue().equals("Full")
                               ? n3 + 4
                               : (int)(this.mc.fontRendererObj.getStringWidth(formattedText) + f2);
-                           drawRect(b, n6 - 9, b + n12, n6, this.fadeBackgroundColor(new Color(n9, n10, n11, n8).getRGB()));
+                           drawRect(b, n6 - 9, b + n12, n6, this.fadeBackgroundColor((n8 & 255) << 24 | (n9 & 255) << 16 | (n10 & 255) << 8 | (n11 & 255)));
                         }
 
                         boolean flag4 = !chatMod.stripColorFormatting.getValue().equals("OFF");
-                        if (formattedText.contains(Minecraft.getMinecraft().getSession().getUsername())) {
-                           String username = Minecraft.getMinecraft().getSession().getUsername();
+                        String username = Minecraft.getMinecraft().getSession().getUsername();
+                        if (!username.isEmpty() && formattedText.contains(username)) {
                            if (!chatMod.highlightColour.getStringValue().equalsIgnoreCase("None") && chatMod.highlightOwnName.getBooleanValue()) {
-                              formattedText = formattedText.replaceAll(
-                                    Minecraft.getMinecraft().getSession().getUsername(),
-                                    chatMod.getHighlightFormatting() + Minecraft.getMinecraft().getSession().getUsername()
-                                 )
-                                 + chatMod.getLastFormatting(formattedText.split(username)[0]);
+                              int nameIndex = formattedText.indexOf(username);
+                              // Literal replace + indexOf: replaceAll/split compiled a
+                              // regex from the username on every line every frame.
+                              formattedText = formattedText.replace(username, chatMod.getHighlightFormatting() + username)
+                                 + chatMod.getLastFormatting(formattedText.substring(0, nameIndex));
                            }
                         }
 
-                        for (int j = 0; j + this.scrollPos < this.drawnChatLines.size() && j < this.getLineCount(); j++) {
-                           if ((flag2 || 10.0 - (n - chatLine.getUpdatedCounter()) / 20.0 > 1.0) && chatLine instanceof ClientChatLine) {
-                              ClientChatLine clientChatLine = (ClientChatLine)chatLine;
-                              if (clientChatLine.hasIcon()) {
-                                 this.iconLines.add(chatLine);
-                              }
+                        // The old nested loop re-added the same line once per visible
+                        // line slot; every condition is independent of the slot index.
+                        if ((flag2 || 10.0 - (n - chatLine.getUpdatedCounter()) / 20.0 > 1.0) && chatLine instanceof ClientChatLine) {
+                           ClientChatLine clientChatLine = (ClientChatLine)chatLine;
+                           if (clientChatLine.hasIcon()) {
+                              this.iconLines.add(chatLine);
+                           }
 
-                              if (clientChatLine.isHighlighted()) {
-                                 this.highlightedLines.add(chatLine);
-                              }
+                           if (clientChatLine.isHighlighted()) {
+                              this.highlightedLines.add(chatLine);
                            }
                         }
 

@@ -50,9 +50,16 @@ public class VisGraph {
       return this.getOpenFaces(getIndex(pos));
    }
 
+   // Reused across the many BFS runs of one chunk rebuild: the result is
+   // merged into SetVisibility's bit mask and never retained.
+   private final EnumSet<EnumFacing> openFacesReuse = EnumSet.noneOf(EnumFacing.class);
+   private final ArrayDeque bfsQueueReuse = new ArrayDeque(384);
+
    public Set<EnumFacing> getOpenFaces(int n) {
-      EnumSet noneOf = EnumSet.noneOf(EnumFacing.class);
-      ArrayDeque arrayDeque = new ArrayDeque(384);
+      EnumSet noneOf = this.openFacesReuse;
+      noneOf.clear();
+      ArrayDeque arrayDeque = this.bfsQueueReuse;
+      arrayDeque.clear();
       arrayDeque.add(IntegerCache.getInteger(n));
       this.closed.set(n, true);
 

@@ -682,6 +682,9 @@ extends Gui {
             if (entityPlayer.isPotionActive(Potion.regeneration)) {
                 n19 = this.updateCounter % MathHelper.ceiling_float_int(f2 + 5.0f);
             }
+            // All stat icons below share one texture, colour and blend state, and
+            // nothing else draws in between: submit them as a single draw call.
+            Gui.batchTexturedModalRect = true;
             this.mc.mcProfiler.startSection("armor");
             for (n7 = 0; n7 < 10; ++n7) {
                 if (n18 <= 0) continue;
@@ -696,6 +699,15 @@ extends Gui {
                 this.drawTexturedModalRect(n6, n17, 16, 9, 9, 9);
             }
             this.mc.mcProfiler.endStartSection("health");
+            // The flashing-heart event result does not change between hearts;
+            // dispatch it once per frame instead of once per heart.
+            boolean healthFlashEvent = false;
+            if (bl) {
+                SimpleEvent23 simpleEvent23 = new SimpleEvent23();
+                CheatBreaker.getInstance().getEventBus().handleEvent(simpleEvent23);
+                healthFlashEvent = simpleEvent23.isFlag();
+            }
+
             for (n7 = MathHelper.ceiling_float_int((f2 + f3) / 2.0f) - 1; n7 >= 0; --n7) {
                 n6 = 16;
                 if (entityPlayer.isPotionActive(Potion.poison)) {
@@ -721,9 +733,7 @@ extends Gui {
                     n = 5;
                 }
                 this.drawTexturedModalRect(n3, n2, 16 + n5 * 9, 9 * n, 9, 9);
-                SimpleEvent23 simpleEvent23 = new SimpleEvent23();
-                CheatBreaker.getInstance().getEventBus().handleEvent(simpleEvent23);
-                if (bl && !simpleEvent23.isFlag()) {
+                if (bl && !healthFlashEvent) {
                     if (n7 * 2 + 1 < n9) {
                         this.drawTexturedModalRect(n3, n2, n6 + 54, 9 * n, 9, 9);
                     }
@@ -824,6 +834,8 @@ extends Gui {
                     this.drawTexturedModalRect(n13 - n3 * 8 - 9, n17, 25, 18, 9, 9);
                 }
             }
+            Gui.flushTexturedModalRectBatch();
+            Gui.batchTexturedModalRect = false;
             this.mc.mcProfiler.endSection();
             GlStateManager.popMatrix();
         }

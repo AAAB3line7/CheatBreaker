@@ -95,8 +95,10 @@ public class GuiUtils {
       }
    }
 
+   private static final java.util.regex.Pattern STRIP_COLOR_CODES = java.util.regex.Pattern.compile("(?i)§[0-9a-fklmnor]");
+
    public static String stripColorCodes(String str) {
-      return str.replaceAll("(?i)§[0-9a-fklmnor]", "");
+      return STRIP_COLOR_CODES.matcher(str).replaceAll("");
    }
 
    public static void renderItemOverlay(FontRenderer fontRenderer, ItemStack itemStack, int n, int n2, boolean flag, boolean flag2) {

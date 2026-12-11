@@ -13,6 +13,12 @@ public abstract class AbstractTexture implements ITextureObject {
    public boolean mipmapLast;
    public MultiTexID multiTex;
 
+   // Texture parameters live in the texture object, so the last applied values
+   // stay valid across other textures being bound. Item rendering toggles the
+   // same blur/mipmap pair back and forth every frame; skip the redundant calls.
+   private int lastMinFilter = -1;
+   private int lastMagFilter = -1;
+
    public void setBlurMipmapDirect(boolean flag, boolean flag2) {
       this.blur = flag;
       this.mipmap = flag2;
@@ -26,9 +32,20 @@ public abstract class AbstractTexture implements ITextureObject {
          s = 9728;
       }
 
+      if (n == this.lastMinFilter && s == this.lastMagFilter) {
+         return;
+      }
+
       GlStateManager.bindTexture(this.getGlTextureId());
-      GL11.glTexParameteri(3553, 10241, n);
-      GL11.glTexParameteri(3553, 10240, s);
+      if (n != this.lastMinFilter) {
+         GL11.glTexParameteri(3553, 10241, n);
+         this.lastMinFilter = n;
+      }
+
+      if (s != this.lastMagFilter) {
+         GL11.glTexParameteri(3553, 10240, s);
+         this.lastMagFilter = s;
+      }
    }
 
    @Override
@@ -57,6 +74,8 @@ public abstract class AbstractTexture implements ITextureObject {
       if (this.glTextureId != -1) {
          TextureUtil.deleteTexture(this.glTextureId);
          this.glTextureId = -1;
+         this.lastMinFilter = -1;
+         this.lastMagFilter = -1;
       }
    }
 

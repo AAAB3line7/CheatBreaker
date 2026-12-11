@@ -82,25 +82,27 @@ public class CoordinatesMod extends AbstractHudMod {
       }
    }
 
+   private static final String[] DIRECTIONS = new String[]{"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+
    public String formatText(String str) {
-      String[] strs = new String[]{"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
       double d = MathHelper.wrapAngleTo180_float(this.mc.thePlayer.rotationYaw) + 180.0;
       d += 22.5;
       d %= 360.0;
-      String str2 = strs[MathHelper.floor_double(d / 45.0)];
+      String str2 = DIRECTIONS[MathHelper.floor_double(d / 45.0)];
       int n = MathHelper.floor_double(this.mc.thePlayer.posX);
       int minY = (int)this.mc.thePlayer.getEntityBoundingBox().minY;
       int n2 = MathHelper.floor_double(this.mc.thePlayer.posZ);
+      // Literal replace instead of eight regex compilations per line per frame.
       str = !this.mc.isIntegratedServerRunning() && this.mc.theWorld != null
-         ? str.replaceAll("%IP%", this.mc.getCurrentServerData().serverIP)
-         : str.replaceAll("%IP%", "?");
-      return str.replaceAll("%FPS%", Minecraft.getDebugFPS() + "")
-         .replaceAll("%DIR%", str2)
-         .replaceAll("%CPS%", this.longValueList.size() + "")
-         .replaceAll("%COORDS%", String.format("%1$d, %2$d, %3$d", n, minY, n2))
-         .replaceAll("%X%", n + "")
-         .replaceAll("%Y%", minY + "")
-         .replaceAll("%Z%", n2 + "");
+         ? str.replace("%IP%", this.mc.getCurrentServerData().serverIP)
+         : str.replace("%IP%", "?");
+      return str.replace("%FPS%", Integer.toString(Minecraft.getDebugFPS()))
+         .replace("%DIR%", str2)
+         .replace("%CPS%", Integer.toString(this.longValueList.size()))
+         .replace("%COORDS%", n + ", " + minY + ", " + n2)
+         .replace("%X%", Integer.toString(n))
+         .replace("%Y%", Integer.toString(minY))
+         .replace("%Z%", Integer.toString(n2));
    }
 
    public float render(float f, boolean flag, String str, String str2, int n, boolean flag2) {

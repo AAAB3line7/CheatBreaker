@@ -25,14 +25,27 @@ public class VboRenderList extends ChunkRenderContainer {
    public void renderChunkLayer(EnumWorldBlockLayer layer) {
       if (this.initialized) {
          if (!Config.isRenderRegions()) {
+            boolean useVao = OpenGlHelper.useVao() && !Config.isShaders();
             for (RenderChunk renderChunk : this.renderChunks) {
                VertexBuffer vertexBufferByLayer = renderChunk.getVertexBufferByLayer(layer.ordinal());
                GlStateManager.pushMatrix();
                this.preRenderChunk(renderChunk);
                renderChunk.multModelviewMatrix();
-               vertexBufferByLayer.bindBuffer();
-               this.setupArrayPointers();
+               if (useVao) {
+                  if (vertexBufferByLayer.glVaoId < 0) {
+                     vertexBufferByLayer.glVaoId = this.createVao(vertexBufferByLayer);
+                  }
+
+                  org.lwjgl.opengl.GL30.glBindVertexArray(vertexBufferByLayer.glVaoId);
+               } else {
+                  vertexBufferByLayer.bindBuffer();
+                  this.setupArrayPointers();
+               }
+
                vertexBufferByLayer.drawArrays(7);
+               if (useVao) {
+                  org.lwjgl.opengl.GL30.glBindVertexArray(0);
+               }
                GlStateManager.popMatrix();
             }
          } else {
@@ -85,6 +98,33 @@ public class VboRenderList extends ChunkRenderContainer {
          GL11.glTexCoordPointer(2, 5122, 28, 24L);
          OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
       }
+   }
+
+   /**
+    * Enables the client arrays used by the block layer layout. A freshly created
+    * VAO starts with every array disabled, so this must run while the VAO is
+    * bound; outside a VAO it simply matches what RenderGlobal enables.
+    */
+   public void enableArrayStates() {
+      GL11.glEnableClientState(32884);
+      OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
+      GL11.glEnableClientState(32888);
+      OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
+      GL11.glEnableClientState(32888);
+      OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
+      GL11.glEnableClientState(32886);
+   }
+
+   /** Captures the current block layer layout into a new VAO. */
+   public int createVao(VertexBuffer vertexBuffer) {
+      int vao = org.lwjgl.opengl.GL30.glGenVertexArrays();
+      org.lwjgl.opengl.GL30.glBindVertexArray(vao);
+      vertexBuffer.bindBuffer();
+      this.enableArrayStates();
+      this.setupArrayPointers();
+      org.lwjgl.opengl.GL30.glBindVertexArray(0);
+      OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
+      return vao;
    }
 
    @Override

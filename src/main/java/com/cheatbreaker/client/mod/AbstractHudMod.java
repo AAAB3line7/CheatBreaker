@@ -43,7 +43,7 @@ public abstract class AbstractHudMod extends AbstractMod {
          return false;
       }
 
-      ScaledResolution scaledResolution = new ScaledResolution(this.mc);
+      ScaledResolution scaledResolution = ScaledResolution.get(this.mc);
       int scaledWidth = scaledResolution.getScaledWidth();
       int scaledHeight = scaledResolution.getScaledHeight();
       if (this.getAnchorPoint() == AnchorPoint.LEFT_BOTTOM

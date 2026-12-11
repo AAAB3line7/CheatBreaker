@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.block.model.FaceBakery;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.BlockPos.MutableBlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.IBlockAccess;
@@ -17,6 +18,7 @@ import net.optifine.render.RenderEnv;
 import net.optifine.shaders.SVertexBuilder;
 
 public class BlockFluidRenderer {
+   private static final ThreadLocal<MutableBlockPos> MUTABLE_POS = ThreadLocal.withInitial(MutableBlockPos::new);
    public TextureAtlasSprite[] atlasSpritesLava = new TextureAtlasSprite[2];
    public TextureAtlasSprite[] atlasSpritesWater = new TextureAtlasSprite[2];
 
@@ -47,13 +49,17 @@ public class BlockFluidRenderer {
          float f = (fluidColor >> 16 & 0xFF) / 255.0F;
          float f2 = (fluidColor >> 8 & 0xFF) / 255.0F;
          float f3 = (fluidColor & 0xFF) / 255.0F;
-         boolean shouldSideBeRendered = block.shouldSideBeRendered(blockAccess, blockPosIn.up(), EnumFacing.UP);
-         boolean shouldSideBeRendered2 = block.shouldSideBeRendered(blockAccess, blockPosIn.down(), EnumFacing.DOWN);
+         int bx = blockPosIn.getX();
+         int by = blockPosIn.getY();
+         int bz = blockPosIn.getZ();
+         MutableBlockPos neighbor = MUTABLE_POS.get();
+         boolean shouldSideBeRendered = block.shouldSideBeRendered(blockAccess, neighbor.set(bx, by + 1, bz), EnumFacing.UP);
+         boolean shouldSideBeRendered2 = block.shouldSideBeRendered(blockAccess, neighbor.set(bx, by - 1, bz), EnumFacing.DOWN);
          boolean[] borderFlags = renderEnv.getBorderFlags();
-         borderFlags[0] = block.shouldSideBeRendered(blockAccess, blockPosIn.north(), EnumFacing.NORTH);
-         borderFlags[1] = block.shouldSideBeRendered(blockAccess, blockPosIn.south(), EnumFacing.SOUTH);
-         borderFlags[2] = block.shouldSideBeRendered(blockAccess, blockPosIn.west(), EnumFacing.WEST);
-         borderFlags[3] = block.shouldSideBeRendered(blockAccess, blockPosIn.east(), EnumFacing.EAST);
+         borderFlags[0] = block.shouldSideBeRendered(blockAccess, neighbor.set(bx, by, bz - 1), EnumFacing.NORTH);
+         borderFlags[1] = block.shouldSideBeRendered(blockAccess, neighbor.set(bx, by, bz + 1), EnumFacing.SOUTH);
+         borderFlags[2] = block.shouldSideBeRendered(blockAccess, neighbor.set(bx - 1, by, bz), EnumFacing.WEST);
+         borderFlags[3] = block.shouldSideBeRendered(blockAccess, neighbor.set(bx + 1, by, bz), EnumFacing.EAST);
          if (shouldSideBeRendered || shouldSideBeRendered2 || borderFlags[0] || borderFlags[1] || borderFlags[2] || borderFlags[3]) {
             flag = false;
             float f4 = 0.5F;
@@ -62,9 +68,9 @@ public class BlockFluidRenderer {
             float f7 = 0.6F;
             Material material = block.getMaterial();
             float fluidHeight = this.getFluidHeight(blockAccess, blockPosIn, material);
-            float fluidHeight2 = this.getFluidHeight(blockAccess, blockPosIn.south(), material);
-            float fluidHeight3 = this.getFluidHeight(blockAccess, blockPosIn.east().south(), material);
-            float fluidHeight4 = this.getFluidHeight(blockAccess, blockPosIn.east(), material);
+            float fluidHeight2 = this.getFluidHeight(blockAccess, neighbor.set(bx, by, bz + 1), material);
+            float fluidHeight3 = this.getFluidHeight(blockAccess, neighbor.set(bx + 1, by, bz + 1), material);
+            float fluidHeight4 = this.getFluidHeight(blockAccess, neighbor.set(bx + 1, by, bz), material);
             double d = blockPosIn.getX();
             double d2 = blockPosIn.getY();
             double d3 = blockPosIn.getZ();
@@ -139,7 +145,7 @@ public class BlockFluidRenderer {
                   .tex(f12, f16)
                   .lightmap(n, n2)
                   .endVertex();
-               if (block.shouldRenderSides(blockAccess, blockPosIn.up())) {
+               if (block.shouldRenderSides(blockAccess, neighbor.set(bx, by + 1, bz))) {
                   worldRendererIn.pos(d + 0.0, d2 + fluidHeight, d3 + 0.0)
                      .color(f17, f18, f19, 1.0F)
                      .tex(f9, f13)
@@ -169,7 +175,7 @@ public class BlockFluidRenderer {
                float maxU = textureAtlasSprites[0].getMaxU();
                float minV = textureAtlasSprites[0].getMinV();
                float maxV = textureAtlasSprites[0].getMaxV();
-               int mixedBrightnessForBlock = block.getMixedBrightnessForBlock(blockAccess, blockPosIn.down());
+               int mixedBrightnessForBlock = block.getMixedBrightnessForBlock(blockAccess, neighbor.set(bx, by - 1, bz));
                int n = mixedBrightnessForBlock >> 16 & 65535;
                int n2 = mixedBrightnessForBlock & 65535;
                float faceBrightness = FaceBakery.getFaceBrightness(EnumFacing.DOWN);
@@ -215,7 +221,7 @@ public class BlockFluidRenderer {
                   n++;
                }
 
-               BlockPos blockPos = blockPosIn.add(n, 0, n2);
+               BlockPos blockPos = neighbor.set(bx + n, by, bz + n2);
                TextureAtlasSprite textureAtlasSprite = textureAtlasSprites[1];
                worldRendererIn.setSprite(textureAtlasSprite);
                if (borderFlags[i]) {
@@ -296,14 +302,19 @@ public class BlockFluidRenderer {
    public float getFluidHeight(IBlockAccess blockAccess, BlockPos blockPosIn, Material blockMaterial) {
       int n = 0;
       float f = 0.0F;
+      MutableBlockPos blockPos = MUTABLE_POS.get();
+      int baseX = blockPosIn.getX();
+      int baseY = blockPosIn.getY();
+      int baseZ = blockPosIn.getZ();
 
       for (int i = 0; i < 4; i++) {
-         BlockPos blockPos = blockPosIn.add(-(i & 1), 0, -(i >> 1 & 1));
-         if (blockAccess.getBlockState(blockPos.up()).getBlock().getMaterial() == blockMaterial) {
+         int px = baseX - (i & 1);
+         int pz = baseZ - (i >> 1 & 1);
+         if (blockAccess.getBlockState(blockPos.set(px, baseY + 1, pz)).getBlock().getMaterial() == blockMaterial) {
             return 1.0F;
          }
 
-         IBlockState blockState = blockAccess.getBlockState(blockPos);
+         IBlockState blockState = blockAccess.getBlockState(blockPos.set(px, baseY, pz));
          Material material = blockState.getBlock().getMaterial();
          if (material != blockMaterial) {
             if (!material.isSolid()) {

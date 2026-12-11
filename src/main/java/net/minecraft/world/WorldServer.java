@@ -290,18 +290,25 @@ public class WorldServer extends World implements IThreadListener {
    public void updateBlocks() {
       super.updateBlocks();
       if (this.worldInfo.getTerrainType() == WorldType.DEBUG_WORLD) {
-         for (ChunkCoordIntPair chunkCoordIntPair : this.activeChunkSet) {
-            this.getChunkFromChunkCoords(chunkCoordIntPair.chunkXPos, chunkCoordIntPair.chunkZPos).populateBlockEntities(false);
+         it.unimi.dsi.fastutil.longs.LongIterator debugIterator = this.activeChunkSet.iterator();
+
+         while (debugIterator.hasNext()) {
+            long key = debugIterator.nextLong();
+            this.getChunkFromChunkCoords((int)key, (int)(key >> 32)).populateBlockEntities(false);
          }
       } else {
          int n = 0;
          int n2 = 0;
+         it.unimi.dsi.fastutil.longs.LongIterator iterator = this.activeChunkSet.iterator();
 
-         for (ChunkCoordIntPair chunkCoordIntPair : this.activeChunkSet) {
-            int n3 = chunkCoordIntPair.chunkXPos * 16;
-            int n4 = chunkCoordIntPair.chunkZPos * 16;
+         while (iterator.hasNext()) {
+            long key = iterator.nextLong();
+            int chunkX = (int)key;
+            int chunkZ = (int)(key >> 32);
+            int n3 = chunkX * 16;
+            int n4 = chunkZ * 16;
             this.theProfiler.startSection("getChunk");
-            Chunk chunkFromChunkCoords = this.getChunkFromChunkCoords(chunkCoordIntPair.chunkXPos, chunkCoordIntPair.chunkZPos);
+            Chunk chunkFromChunkCoords = this.getChunkFromChunkCoords(chunkX, chunkZ);
             this.playMoodSoundAndCheckLight(n3, n4, chunkFromChunkCoords);
             this.theProfiler.endStartSection("tickChunk");
             chunkFromChunkCoords.populateBlockEntities(false);
@@ -456,7 +463,14 @@ public class WorldServer extends World implements IThreadListener {
 
       int size = this.pendingTickListEntriesTreeSet.size();
       if (size != this.pendingTickListEntriesHashSet.size()) {
-         throw new IllegalStateException("TickNextTick list out of synch");
+         // Vanilla desync: two different blocks scheduled at the same position
+         // and time collapse into one entry in the tree set (its comparator
+         // ignores the block) while the hash set keeps both. Rebuilding is what
+         // Paper does; throwing here kills the integrated server.
+         logger.warn("TickNextTick list out of synch, resyncing (tree={}, hash={})", size, this.pendingTickListEntriesHashSet.size());
+         this.pendingTickListEntriesTreeSet.clear();
+         this.pendingTickListEntriesTreeSet.addAll(this.pendingTickListEntriesHashSet);
+         size = this.pendingTickListEntriesTreeSet.size();
       }
 
       if (size > 1000) {

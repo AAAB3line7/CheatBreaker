@@ -32,8 +32,11 @@ public class EventBus {
             // Enhanced for: same snapshot semantics as forEach (a handler may
             // unregister during dispatch) without allocating a capturing lambda on
             // every dispatch, and this runs dozens of times per frame.
-            for (Consumer consumer : handlers) {
-                consumer.accept(event);
+            // Most event types have no subscribers; skip the iterator allocation.
+            if (!handlers.isEmpty()) {
+                for (Consumer consumer : handlers) {
+                    consumer.accept(event);
+                }
             }
         }
         catch (Exception exception) {

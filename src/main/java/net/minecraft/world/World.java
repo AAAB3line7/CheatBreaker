@@ -63,6 +63,8 @@ import net.minecraft.world.storage.MapStorage;
 import net.minecraft.world.storage.WorldInfo;
 
 public abstract class World implements IBlockAccess {
+   private static final ThreadLocal<MutableBlockPos> mutableLightPos = ThreadLocal.withInitial(MutableBlockPos::new);
+   private static final ThreadLocal<MutableBlockPos> mutableRawLightPos = ThreadLocal.withInitial(MutableBlockPos::new);
    public int seaLevel = 63;
    public boolean scheduledUpdatesAreImmediate;
    public List<Entity> loadedEntityList = Lists.newArrayList();
@@ -88,7 +90,9 @@ public abstract class World implements IBlockAccess {
    public Calendar theCalendar = Calendar.getInstance();
    public IChunkProvider chunkProvider;
    public Scoreboard worldScoreboard = new Scoreboard();
-   public Set<ChunkCoordIntPair> activeChunkSet = Sets.newHashSet();
+   // Encoded (x | z << 32) longs instead of one ChunkCoordIntPair object per
+   // chunk per player per tick (hundreds of allocations every tick).
+   public it.unimi.dsi.fastutil.longs.LongSet activeChunkSet = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
    public boolean findingSpawnPoint;
    public MapStorage mapStorage;
    public VillageCollection villageCollectionObj;
@@ -457,11 +461,17 @@ public abstract class World implements IBlockAccess {
       }
 
       if (checkNeighbors && this.getBlockState(pos).getBlock().getUseNeighborBrightness()) {
-         int light = this.getLight(pos.up(), false);
-         int light2 = this.getLight(pos.east(), false);
-         int light3 = this.getLight(pos.west(), false);
-         int light4 = this.getLight(pos.south(), false);
-         int light5 = this.getLight(pos.north(), false);
+         // Stairs, slabs, glass... are rendered in huge numbers and each face
+         // used to allocate five BlockPos here.
+         MutableBlockPos neighbor = mutableLightPos.get();
+         int x = pos.getX();
+         int y = pos.getY();
+         int z = pos.getZ();
+         int light = this.getLight(neighbor.set(x, y + 1, z), false);
+         int light2 = this.getLight(neighbor.set(x + 1, y, z), false);
+         int light3 = this.getLight(neighbor.set(x - 1, y, z), false);
+         int light4 = this.getLight(neighbor.set(x, y, z + 1), false);
+         int light5 = this.getLight(neighbor.set(x, y, z - 1), false);
          if (light2 > light) {
             light = light2;
          }
@@ -539,11 +549,15 @@ public abstract class World implements IBlockAccess {
       }
 
       if (this.getBlockState(pos).getBlock().getUseNeighborBrightness()) {
-         int lightFor = this.getLightFor(type, pos.up());
-         int lightFor2 = this.getLightFor(type, pos.east());
-         int lightFor3 = this.getLightFor(type, pos.west());
-         int lightFor4 = this.getLightFor(type, pos.south());
-         int lightFor5 = this.getLightFor(type, pos.north());
+         MutableBlockPos neighbor = mutableLightPos.get();
+         int x = pos.getX();
+         int y = pos.getY();
+         int z = pos.getZ();
+         int lightFor = this.getLightFor(type, neighbor.set(x, y + 1, z));
+         int lightFor2 = this.getLightFor(type, neighbor.set(x + 1, y, z));
+         int lightFor3 = this.getLightFor(type, neighbor.set(x - 1, y, z));
+         int lightFor4 = this.getLightFor(type, neighbor.set(x, y, z + 1));
+         int lightFor5 = this.getLightFor(type, neighbor.set(x, y, z - 1));
          if (lightFor2 > lightFor) {
             lightFor = lightFor2;
          }
@@ -922,6 +936,12 @@ public abstract class World implements IBlockAccess {
       boolean isInsideBorder = this.isInsideBorder(worldBorder, entityIn);
       IBlockState defaultState = Blocks.stone.getDefaultState();
       MutableBlockPos mutableBlockPos = new MutableBlockPos();
+      // The border bounds are constant for the whole scan; contains() used to
+      // recompute center/diameter for every block.
+      double borderMinX = worldBorder.minX();
+      double borderMaxX = worldBorder.maxX();
+      double borderMinZ = worldBorder.minZ();
+      double borderMaxZ = worldBorder.maxZ();
 
       for (int i = n; i < n2; i++) {
          for (int j = n5; j < n6; j++) {
@@ -935,7 +955,7 @@ public abstract class World implements IBlockAccess {
                   }
 
                   IBlockState blockState = defaultState;
-                  if (worldBorder.contains(mutableBlockPos) || !isInsideBorder) {
+                  if (i + 1 > borderMinX && i < borderMaxX && j + 1 > borderMinZ && j < borderMaxZ || !isInsideBorder) {
                      blockState = this.getBlockState(mutableBlockPos);
                   }
 
@@ -1205,7 +1225,15 @@ public abstract class World implements IBlockAccess {
       }
 
       this.theProfiler.endStartSection("remove");
-      this.loadedEntityList.removeAll(this.unloadedEntityList);
+      // ArrayList.removeAll is O(loaded x unloaded); an identity set makes the
+      // mass-unload case (chunk unload) linear. Small lists keep the old path.
+      if (this.unloadedEntityList.size() > 8) {
+         java.util.Set<Entity> unloaded = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Entity, Boolean>());
+         unloaded.addAll(this.unloadedEntityList);
+         this.loadedEntityList.removeIf(unloaded::contains);
+      } else {
+         this.loadedEntityList.removeAll(this.unloadedEntityList);
+      }
 
       for (int i = 0; i < this.unloadedEntityList.size(); i++) {
          Entity entity = this.unloadedEntityList.get(i);
@@ -1870,7 +1898,7 @@ public abstract class World implements IBlockAccess {
 
          for (int j = -renderDistanceChunks; j <= renderDistanceChunks; j++) {
             for (int k = -renderDistanceChunks; k <= renderDistanceChunks; k++) {
-               this.activeChunkSet.add(new ChunkCoordIntPair(j + n, k + n2));
+               this.activeChunkSet.add(ChunkCoordIntPair.chunkXZ2Int(j + n, k + n2));
             }
          }
       }
@@ -2021,8 +2049,9 @@ public abstract class World implements IBlockAccess {
          return n;
       }
 
-      for (EnumFacing enumFacing : EnumFacing.values()) {
-         BlockPos offset = pos.offset(enumFacing);
+      MutableBlockPos offset = mutableRawLightPos.get();
+      for (EnumFacing enumFacing : EnumFacing.VALUES) {
+         offset.set(pos.getX() + enumFacing.getFrontOffsetX(), pos.getY() + enumFacing.getFrontOffsetY(), pos.getZ() + enumFacing.getFrontOffsetZ());
          int n2 = this.getLightFor(lightType, offset) - lightOpacity;
          if (n2 > n) {
             n = n2;
@@ -2060,7 +2089,8 @@ public abstract class World implements IBlockAccess {
             int n8 = (n6 >> 6 & 63) - 32 + n4;
             int n9 = (n6 >> 12 & 63) - 32 + n5;
             int n10 = n6 >> 18 & 15;
-            BlockPos blockPos = new BlockPos(n7, n8, n9);
+            MutableBlockPos blockPos = mutableLightPos.get();
+            blockPos.set(n7, n8, n9);
             int lightFor2 = this.getLightFor(lightType, blockPos);
             if (lightFor2 == n10) {
                this.setLightFor(lightType, blockPos, 0);
@@ -2069,9 +2099,9 @@ public abstract class World implements IBlockAccess {
                   int n12 = MathHelper.abs_int(n8 - n4);
                   int n13 = MathHelper.abs_int(n9 - n5);
                   if (n11 + n12 + n13 < 17) {
-                     MutableBlockPos mutableBlockPos = new MutableBlockPos();
+                     MutableBlockPos mutableBlockPos = mutableRawLightPos.get();
 
-                     for (EnumFacing enumFacing : EnumFacing.values()) {
+                     for (EnumFacing enumFacing : EnumFacing.VALUES) {
                         int n14 = n7 + enumFacing.getFrontOffsetX();
                         int n15 = n8 + enumFacing.getFrontOffsetY();
                         int n16 = n9 + enumFacing.getFrontOffsetZ();
@@ -2098,7 +2128,8 @@ public abstract class World implements IBlockAccess {
          int n7 = (n6 & 63) - 32 + n3;
          int n8 = (n6 >> 6 & 63) - 32 + n4;
          int n9 = (n6 >> 12 & 63) - 32 + n5;
-         BlockPos blockPos = new BlockPos(n7, n8, n9);
+         MutableBlockPos blockPos = mutableLightPos.get();
+         blockPos.set(n7, n8, n9);
          int lightFor2 = this.getLightFor(lightType, blockPos);
          int rawLight2 = this.getRawLight(blockPos, lightType);
          if (rawLight2 != lightFor2) {
@@ -2109,27 +2140,27 @@ public abstract class World implements IBlockAccess {
                int abs3 = Math.abs(n9 - n5);
                boolean flag = n2 < this.lightUpdateBlockList.length - 6;
                if (abs + abs2 + abs3 < 17 && flag) {
-                  if (this.getLightFor(lightType, blockPos.west()) < rawLight2) {
+                  if (this.getLightFor(lightType, blockPos.set(n7 - 1, n8, n9)) < rawLight2) {
                      this.lightUpdateBlockList[n2++] = n7 - 1 - n3 + 32 + (n8 - n4 + 32 << 6) + (n9 - n5 + 32 << 12);
                   }
 
-                  if (this.getLightFor(lightType, blockPos.east()) < rawLight2) {
+                  if (this.getLightFor(lightType, blockPos.set(n7 + 1, n8, n9)) < rawLight2) {
                      this.lightUpdateBlockList[n2++] = n7 + 1 - n3 + 32 + (n8 - n4 + 32 << 6) + (n9 - n5 + 32 << 12);
                   }
 
-                  if (this.getLightFor(lightType, blockPos.down()) < rawLight2) {
+                  if (this.getLightFor(lightType, blockPos.set(n7, n8 - 1, n9)) < rawLight2) {
                      this.lightUpdateBlockList[n2++] = n7 - n3 + 32 + (n8 - 1 - n4 + 32 << 6) + (n9 - n5 + 32 << 12);
                   }
 
-                  if (this.getLightFor(lightType, blockPos.up()) < rawLight2) {
+                  if (this.getLightFor(lightType, blockPos.set(n7, n8 + 1, n9)) < rawLight2) {
                      this.lightUpdateBlockList[n2++] = n7 - n3 + 32 + (n8 + 1 - n4 + 32 << 6) + (n9 - n5 + 32 << 12);
                   }
 
-                  if (this.getLightFor(lightType, blockPos.north()) < rawLight2) {
+                  if (this.getLightFor(lightType, blockPos.set(n7, n8, n9 - 1)) < rawLight2) {
                      this.lightUpdateBlockList[n2++] = n7 - n3 + 32 + (n8 - n4 + 32 << 6) + (n9 - 1 - n5 + 32 << 12);
                   }
 
-                  if (this.getLightFor(lightType, blockPos.south()) < rawLight2) {
+                  if (this.getLightFor(lightType, blockPos.set(n7, n8, n9 + 1)) < rawLight2) {
                      this.lightUpdateBlockList[n2++] = n7 - n3 + 32 + (n8 - n4 + 32 << 6) + (n9 + 1 - n5 + 32 << 12);
                   }
                }
@@ -2304,9 +2335,17 @@ public abstract class World implements IBlockAccess {
       return blockState.getBlock().getStrongPower(this, pos, blockState, direction);
    }
 
+   private WorldType cachedWorldType;
+
    @Override
    public WorldType getWorldType() {
-      return this.worldInfo.getTerrainType();
+      // Called from Chunk.getBlockState on every block lookup; the terrain type
+      // does not change during a world's lifetime.
+      if (this.cachedWorldType == null) {
+         this.cachedWorldType = this.worldInfo.getTerrainType();
+      }
+
+      return this.cachedWorldType;
    }
 
    public int getStrongPower(BlockPos pos) {

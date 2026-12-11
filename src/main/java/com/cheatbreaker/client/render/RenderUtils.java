@@ -81,7 +81,7 @@ public class RenderUtils {
    }
 
    public static void drawRoundedBorderLines(float f, float f2, float f3, float f4, float f5, float f6, int n) {
-      GL11.glPushAttrib(0);
+
       GL11.glScalef(0.5F, 0.5F, 0.5F);
       f = (float)(f * 2.0);
       f2 = (float)(f2 * 2.0);
@@ -117,7 +117,7 @@ public class RenderUtils {
       GlStateManager.disableBlend();
       GlStateManager.enableTexture2D();
       GL11.glScalef(2.0F, 2.0F, 2.0F);
-      GL11.glPopAttrib();
+
       GL11.glLineWidth(1.0F);
       applyColor(n);
    }
@@ -207,7 +207,7 @@ public class RenderUtils {
       float f2 = (n >> 16 & 0xFF) / 255.0F;
       float f3 = (n >> 8 & 0xFF) / 255.0F;
       float f4 = (n & 0xFF) / 255.0F;
-      GL11.glPushAttrib(0);
+
       GL11.glScaled(0.5, 0.5, 0.5);
       d *= 2.0;
       d2 *= 2.0;
@@ -246,7 +246,7 @@ public class RenderUtils {
       GlStateManager.disableBlend();
       GlStateManager.enableTexture2D();
       GL11.glScaled(2.0, 2.0, 2.0);
-      GL11.glPopAttrib();
+
    }
 
    public static void beginColorDraw(int n) {
@@ -333,7 +333,7 @@ public class RenderUtils {
    }
 
    public static void drawRoundedRectFilled(float f, float f2, float f3, float f4, float f5, int n) {
-      GL11.glPushAttrib(0);
+
       GL11.glScalef(0.5F, 0.5F, 0.5F);
       f = (float)(f * 2.0);
       f2 = (float)(f2 * 2.0);
@@ -341,10 +341,10 @@ public class RenderUtils {
       f4 = (float)(f4 * 2.0);
       GlStateManager.enableBlend();
       GlStateManager.disableTexture2D();
-      GL11.glEnable(2848);
       applyColor(n);
-      GL11.glEnable(2848);
-      GL11.glBegin(9);
+      // GL_TRIANGLE_FAN: the vertex ring is a convex polygon in perimeter order,
+      // and GL_POLYGON has to be tessellated by the GLES wrapper on every draw.
+      GL11.glBegin(6);
 
       for (int i = 0; i <= 90; i += 3) {
          GL11.glVertex2d(f + f5 + FastTrig.sin(i * Math.PI / 180.0) * f5 * -1.0, f2 + f5 + FastTrig.cos(i * Math.PI / 180.0) * f5 * -1.0);
@@ -370,7 +370,7 @@ public class RenderUtils {
       GL11.glDisable(2848);
       GL11.glScalef(2.0F, 2.0F, 2.0F);
       GlStateManager.enableBlend();
-      GL11.glPopAttrib();
+
       applyColor(n);
    }
 
@@ -416,12 +416,14 @@ public class RenderUtils {
       for (double d7 = d5; d7 < d6; d7 += 0.5) {
          double d8 = d7 * Math.PI / 180.0;
          double d9 = (d7 - 1.0) * Math.PI / 180.0;
-         double[] doubles = new double[]{FastTrig.cos(d8) * d3, -FastTrig.sin(d8) * d3, FastTrig.cos(d9) * d3, -FastTrig.sin(d9) * d3};
-         double[] doubles2 = new double[]{FastTrig.cos(d8) * d4, -FastTrig.sin(d8) * d4, FastTrig.cos(d9) * d4, -FastTrig.sin(d9) * d4};
-         worldRenderer.pos(d + doubles2[0], d2 + doubles2[1], 0.0).endVertex();
-         worldRenderer.pos(d + doubles2[2], d2 + doubles2[3], 0.0).endVertex();
-         worldRenderer.pos(d + doubles[2], d2 + doubles[3], 0.0).endVertex();
-         worldRenderer.pos(d + doubles[0], d2 + doubles[1], 0.0).endVertex();
+         double cos8 = FastTrig.cos(d8);
+         double sin8 = -FastTrig.sin(d8);
+         double cos9 = FastTrig.cos(d9);
+         double sin9 = -FastTrig.sin(d9);
+         worldRenderer.pos(d + cos8 * d4, d2 + sin8 * d4, 0.0).endVertex();
+         worldRenderer.pos(d + cos9 * d4, d2 + sin9 * d4, 0.0).endVertex();
+         worldRenderer.pos(d + cos9 * d3, d2 + sin9 * d3, 0.0).endVertex();
+         worldRenderer.pos(d + cos8 * d3, d2 + sin8 * d3, 0.0).endVertex();
       }
 
       instance.draw();
@@ -460,12 +462,14 @@ public class RenderUtils {
       for (double d7 = 360.0 / n * d5; d7 < 360.0 / n * (d5 + d6); d7++) {
          double d8 = d7 * Math.PI / 180.0;
          double d9 = (d7 - 1.0) * Math.PI / 180.0;
-         double[] doubles = new double[]{FastTrig.cos(d8) * d3, -FastTrig.sin(d8) * d3, FastTrig.cos(d9) * d3, -FastTrig.sin(d9) * d3};
-         double[] doubles2 = new double[]{FastTrig.cos(d8) * d4, -FastTrig.sin(d8) * d4, FastTrig.cos(d9) * d4, -FastTrig.sin(d9) * d4};
-         worldRenderer.pos(d + doubles2[0], d2 + doubles2[1], 0.0).endVertex();
-         worldRenderer.pos(d + doubles2[2], d2 + doubles2[3], 0.0).endVertex();
-         worldRenderer.pos(d + doubles[2], d2 + doubles[3], 0.0).endVertex();
-         worldRenderer.pos(d + doubles[0], d2 + doubles[1], 0.0).endVertex();
+         double cos8 = FastTrig.cos(d8);
+         double sin8 = -FastTrig.sin(d8);
+         double cos9 = FastTrig.cos(d9);
+         double sin9 = -FastTrig.sin(d9);
+         worldRenderer.pos(d + cos8 * d4, d2 + sin8 * d4, 0.0).endVertex();
+         worldRenderer.pos(d + cos9 * d4, d2 + sin9 * d4, 0.0).endVertex();
+         worldRenderer.pos(d + cos9 * d3, d2 + sin9 * d3, 0.0).endVertex();
+         worldRenderer.pos(d + cos8 * d3, d2 + sin8 * d3, 0.0).endVertex();
       }
 
       instance.draw();

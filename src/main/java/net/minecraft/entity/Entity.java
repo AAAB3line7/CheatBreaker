@@ -59,6 +59,77 @@ import net.minecraft.world.WorldServer;
 public abstract class Entity implements ICommandSender {
    public static AxisAlignedBB ZERO_AABB = new AxisAlignedBB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
    public static int nextEntityID;
+   // Throwaway box for short-lived collision queries; nothing may retain it.
+   private static final ThreadLocal<AxisAlignedBB> scratchBoundingBox = ThreadLocal.withInitial(() -> new AxisAlignedBB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+
+   private static AxisAlignedBB scratchOffset(AxisAlignedBB bb, double x, double y, double z) {
+      AxisAlignedBB s = scratchBoundingBox.get();
+      s.minX = bb.minX + x;
+      s.minY = bb.minY + y;
+      s.minZ = bb.minZ + z;
+      s.maxX = bb.maxX + x;
+      s.maxY = bb.maxY + y;
+      s.maxZ = bb.maxZ + z;
+      return s;
+   }
+
+   private static AxisAlignedBB scratchAddCoord(AxisAlignedBB bb, double x, double y, double z) {
+      AxisAlignedBB s = scratchBoundingBox.get();
+      double minX = bb.minX;
+      double minY = bb.minY;
+      double minZ = bb.minZ;
+      double maxX = bb.maxX;
+      double maxY = bb.maxY;
+      double maxZ = bb.maxZ;
+      if (x < 0.0) {
+         minX += x;
+      } else if (x > 0.0) {
+         maxX += x;
+      }
+
+      if (y < 0.0) {
+         minY += y;
+      } else if (y > 0.0) {
+         maxY += y;
+      }
+
+      if (z < 0.0) {
+         minZ += z;
+      } else if (z > 0.0) {
+         maxZ += z;
+      }
+
+      s.minX = minX;
+      s.minY = minY;
+      s.minZ = minZ;
+      s.maxX = maxX;
+      s.maxY = maxY;
+      s.maxZ = maxZ;
+      return s;
+   }
+
+   private static AxisAlignedBB scratchExpand(AxisAlignedBB bb, double x, double y, double z) {
+      AxisAlignedBB s = scratchBoundingBox.get();
+      s.minX = bb.minX - x;
+      s.minY = bb.minY - y;
+      s.minZ = bb.minZ - z;
+      s.maxX = bb.maxX + x;
+      s.maxY = bb.maxY + y;
+      s.maxZ = bb.maxZ + z;
+      return s;
+   }
+
+   private static AxisAlignedBB scratchExpandContract(AxisAlignedBB bb, double x, double y, double z, double c) {
+      AxisAlignedBB s = scratchBoundingBox.get();
+      s.minX = bb.minX - x + c;
+      s.minY = bb.minY - y + c;
+      s.minZ = bb.minZ - z + c;
+      s.maxX = bb.maxX + x - c;
+      s.maxY = bb.maxY + y - c;
+      s.maxZ = bb.maxZ + z - c;
+      return s;
+   }
+
    public int entityId;
    public double renderDistanceWeight;
    public boolean preventEntitySpawning;
@@ -406,7 +477,7 @@ public abstract class Entity implements ICommandSender {
          if (flag) {
             double d4 = 0.05;
 
-            while (x != 0.0 && this.worldObj.getCollidingBoundingBoxes(this, this.getEntityBoundingBox().offset(x, -1.0, 0.0)).isEmpty()) {
+            while (x != 0.0 && this.worldObj.getCollidingBoundingBoxes(this, scratchOffset(this.getEntityBoundingBox(), x, -1.0, 0.0)).isEmpty()) {
                if (x < d4 && x >= -d4) {
                   x = 0.0;
                } else if (x > 0.0) {
@@ -418,7 +489,7 @@ public abstract class Entity implements ICommandSender {
                d = x;
             }
 
-            for (; z != 0.0 && this.worldObj.getCollidingBoundingBoxes(this, this.getEntityBoundingBox().offset(0.0, -1.0, z)).isEmpty(); d3 = z) {
+            for (; z != 0.0 && this.worldObj.getCollidingBoundingBoxes(this, scratchOffset(this.getEntityBoundingBox(), 0.0, -1.0, z)).isEmpty(); d3 = z) {
                if (z < d4 && z >= -d4) {
                   z = 0.0;
                } else if (z > 0.0) {
@@ -428,7 +499,7 @@ public abstract class Entity implements ICommandSender {
                }
             }
 
-            for (; x != 0.0 && z != 0.0 && this.worldObj.getCollidingBoundingBoxes(this, this.getEntityBoundingBox().offset(x, -1.0, z)).isEmpty(); d3 = z) {
+            for (; x != 0.0 && z != 0.0 && this.worldObj.getCollidingBoundingBoxes(this, scratchOffset(this.getEntityBoundingBox(), x, -1.0, z)).isEmpty(); d3 = z) {
                if (x < d4 && x >= -d4) {
                   x = 0.0;
                } else if (x > 0.0) {
@@ -448,7 +519,7 @@ public abstract class Entity implements ICommandSender {
             }
          }
 
-         List collidingBoundingBoxes = this.worldObj.getCollidingBoundingBoxes(this, this.getEntityBoundingBox().addCoord(x, y, z));
+         List collidingBoundingBoxes = this.worldObj.getCollidingBoundingBoxes(this, scratchAddCoord(this.getEntityBoundingBox(), x, y, z));
          AxisAlignedBB entityBoundingBox = this.getEntityBoundingBox();
 
          for (AxisAlignedBB axisAlignedBB : (Iterable<AxisAlignedBB>)collidingBoundingBoxes) {
@@ -476,9 +547,9 @@ public abstract class Entity implements ICommandSender {
             AxisAlignedBB entityBoundingBox2 = this.getEntityBoundingBox();
             this.setEntityBoundingBox(entityBoundingBox);
             y = this.stepHeight;
-            List collidingBoundingBoxes2 = this.worldObj.getCollidingBoundingBoxes(this, this.getEntityBoundingBox().addCoord(d, y, d3));
+            List collidingBoundingBoxes2 = this.worldObj.getCollidingBoundingBoxes(this, scratchAddCoord(this.getEntityBoundingBox(), d, y, d3));
             AxisAlignedBB entityBoundingBox3 = this.getEntityBoundingBox();
-            AxisAlignedBB addCoord = entityBoundingBox3.addCoord(d, 0.0, d3);
+            AxisAlignedBB addCoord = scratchAddCoord(entityBoundingBox3, d, 0.0, d3);
             double d7 = y;
 
             for (AxisAlignedBB axisAlignedBB : (Iterable<AxisAlignedBB>)collidingBoundingBoxes2) {
@@ -659,18 +730,20 @@ public abstract class Entity implements ICommandSender {
       BlockPos blockPos = new BlockPos(this.getEntityBoundingBox().minX + 0.001, this.getEntityBoundingBox().minY + 0.001, this.getEntityBoundingBox().minZ + 0.001);
       BlockPos blockPos2 = new BlockPos(this.getEntityBoundingBox().maxX - 0.001, this.getEntityBoundingBox().maxY - 0.001, this.getEntityBoundingBox().maxZ - 0.001);
       if (this.worldObj.isAreaLoaded(blockPos, blockPos2)) {
+         MutableBlockPos mutableBlockPos = new MutableBlockPos();
+
          for (int i = blockPos.getX(); i <= blockPos2.getX(); i++) {
             for (int j = blockPos.getY(); j <= blockPos2.getY(); j++) {
                for (int k = blockPos.getZ(); k <= blockPos2.getZ(); k++) {
-                  BlockPos blockPos3 = new BlockPos(i, j, k);
-                  IBlockState blockState = this.worldObj.getBlockState(blockPos3);
+                  mutableBlockPos.set(i, j, k);
+                  IBlockState blockState = this.worldObj.getBlockState(mutableBlockPos);
 
                   try {
-                     blockState.getBlock().onEntityCollidedWithBlock(this.worldObj, blockPos3, blockState, this);
+                     blockState.getBlock().onEntityCollidedWithBlock(this.worldObj, mutableBlockPos, blockState, this);
                   } catch (Throwable e) {
                      CrashReport makeCrashReport = CrashReport.makeCrashReport(e, "Colliding entity with block");
                      CrashReportCategory makeCategory = makeCrashReport.makeCategory("Block being collided with");
-                     CrashReportCategory.addBlockInfo(makeCategory, blockPos3, blockState);
+                     CrashReportCategory.addBlockInfo(makeCategory, mutableBlockPos, blockState);
                      throw new ReportedException(makeCrashReport);
                   }
                }
@@ -744,8 +817,17 @@ public abstract class Entity implements ICommandSender {
    }
 
    public boolean isWet() {
-      return this.inWater
-         || this.worldObj.isRainingAt(new BlockPos(this.posX, this.posY, this.posZ))
+      if (this.inWater) {
+         return true;
+      }
+
+      // isRainingAt is always false when it is not raining; skip the two
+      // BlockPos allocations and the height/biome lookups in clear weather.
+      if (!this.worldObj.isRaining()) {
+         return false;
+      }
+
+      return this.worldObj.isRainingAt(new BlockPos(this.posX, this.posY, this.posZ))
          || this.worldObj.isRainingAt(new BlockPos(this.posX, this.posY + this.height, this.posZ));
    }
 
@@ -754,7 +836,7 @@ public abstract class Entity implements ICommandSender {
    }
 
    public boolean handleWaterMovement() {
-      if (this.worldObj.handleMaterialAcceleration(this.getEntityBoundingBox().expand(0.0, -0.4F, 0.0).contract(0.001, 0.001, 0.001), Material.water, this)) {
+      if (this.worldObj.handleMaterialAcceleration(scratchExpandContract(this.getEntityBoundingBox(), 0.0, -0.4F, 0.0, 0.001), Material.water, this)) {
          if (!this.inWater && !this.firstUpdate) {
             this.resetHeight();
          }
@@ -849,7 +931,7 @@ public abstract class Entity implements ICommandSender {
    }
 
    public boolean isInLava() {
-      return this.worldObj.isMaterialInBB(this.getEntityBoundingBox().expand(-0.1F, -0.4F, -0.1F), Material.lava);
+      return this.worldObj.isMaterialInBB(scratchExpand(this.getEntityBoundingBox(), -0.1F, -0.4F, -0.1F), Material.lava);
    }
 
    public void moveFlying(float strafe, float forward, float friction) {
@@ -1768,6 +1850,17 @@ public abstract class Entity implements ICommandSender {
 
    public UUID getUniqueID() {
       return this.entityUniqueID;
+   }
+
+   private String cachedUniqueIdString;
+
+   /** Cached {@code getUniqueID().toString()} for per-frame lookups (nametags etc.). */
+   public String getCachedUniqueIdString() {
+      if (this.cachedUniqueIdString == null) {
+         this.cachedUniqueIdString = this.entityUniqueID.toString();
+      }
+
+      return this.cachedUniqueIdString;
    }
 
    public boolean isPushedByWater() {

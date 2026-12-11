@@ -382,19 +382,35 @@ public class RenderChunk {
       worldRendererIn.finishDrawing();
    }
 
+   private static FloatBuffer sharedModelviewMatrix;
+
+   /**
+    * The modelview correction is a constant scale/translate; it does not depend
+    * on the chunk position. It used to be rebuilt with a synchronous
+    * glGetFloat for every chunk whose position changed (every 4 blocks walked).
+    */
+   public static FloatBuffer getSharedModelviewMatrix() {
+      if (sharedModelviewMatrix == null) {
+         FloatBuffer buffer = GLAllocation.createDirectFloatBuffer(16);
+         float f = 1.000001F;
+         float offset = 8.0F * (f - 1.0F);
+         buffer.put(f).put(0.0F).put(0.0F).put(0.0F);
+         buffer.put(0.0F).put(f).put(0.0F).put(0.0F);
+         buffer.put(0.0F).put(0.0F).put(f).put(0.0F);
+         buffer.put(offset).put(offset).put(offset).put(1.0F);
+         buffer.flip();
+         sharedModelviewMatrix = buffer;
+      }
+
+      return sharedModelviewMatrix;
+   }
+
    public void initModelviewMatrix() {
-      GlStateManager.pushMatrix();
-      GlStateManager.loadIdentity();
-      float f = 1.000001F;
-      GlStateManager.translate(-8.0F, -8.0F, -8.0F);
-      GlStateManager.scale(f, f, f);
-      GlStateManager.translate(8.0F, 8.0F, 8.0F);
-      GlStateManager.getFloat(2982, this.modelviewMatrix);
-      GlStateManager.popMatrix();
+      getSharedModelviewMatrix();
    }
 
    public void multModelviewMatrix() {
-      GlStateManager.multMatrix(this.modelviewMatrix);
+      GlStateManager.multMatrix(getSharedModelviewMatrix());
    }
 
    public CompiledChunk getCompiledChunk() {

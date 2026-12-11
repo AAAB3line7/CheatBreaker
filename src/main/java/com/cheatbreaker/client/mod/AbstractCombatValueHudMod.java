@@ -32,7 +32,8 @@ public abstract class AbstractCombatValueHudMod extends AbstractValueHudMod {
       if (this.check22()) {
          Setting setting = this.showBackground.getBooleanValue() ? this.waitingBackground : this.waitingNoBackground;
          if (!setting.getStringValue().isEmpty()) {
-            return setting.getStringValue().replaceAll("%LABEL%", this.getLabelText()).replaceAll("%VALUE%", this.getDynamicText());
+            // String.replace is a literal replacement; replaceAll compiled a regex per call.
+            return setting.getStringValue().replace("%LABEL%", this.getLabelText()).replace("%VALUE%", this.getDynamicText());
          }
       }
 

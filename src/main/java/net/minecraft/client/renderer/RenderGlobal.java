@@ -1237,7 +1237,10 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
    public void renderBlockLayer(EnumWorldBlockLayer blockLayerIn) {
       this.mc.entityRenderer.enableLightmap();
-      if (OpenGlHelper.useVbo()) {
+      // When every draw goes through its own VAO the default VAO's client arrays
+      // are never read, so the per-layer enable/disable dance is pure overhead.
+      boolean vaoDraw = OpenGlHelper.useVbo() && OpenGlHelper.useVao() && !Config.isShaders();
+      if (OpenGlHelper.useVbo() && !vaoDraw) {
          GL11.glEnableClientState(32884);
          OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
          GL11.glEnableClientState(32888);
@@ -1256,7 +1259,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
          ShadersRender.postRenderChunkLayer(blockLayerIn);
       }
 
-      if (OpenGlHelper.useVbo()) {
+      if (OpenGlHelper.useVbo() && !vaoDraw) {
          for (VertexFormatElement vertexFormatElement : DefaultVertexFormats.BLOCK.getElements()) {
             EnumUsage usage = vertexFormatElement.getUsage();
             int index = vertexFormatElement.getIndex();
@@ -1271,9 +1274,12 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                   break;
                case COLOR:
                   GL11.glDisableClientState(32886);
-                  GlStateManager.resetColor();
             }
          }
+      }
+
+      if (OpenGlHelper.useVbo()) {
+         GlStateManager.resetColor();
       }
 
       this.mc.entityRenderer.disableLightmap();

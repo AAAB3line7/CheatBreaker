@@ -45,7 +45,14 @@ public class ChunkRenderDispatcher {
 
    public ChunkRenderDispatcher(int n) {
       int max = Math.max(1, (int)(Runtime.getRuntime().maxMemory() * 0.3) / 10485760);
-      int max2 = Math.max(1, MathHelper.clamp_int(Runtime.getRuntime().availableProcessors() - 2, 1, max / 5));
+      // Cap the worker count on Android: each worker piles on threads and
+      // direct-memory render builders, and phones have few fast cores.
+      int processors = Runtime.getRuntime().availableProcessors();
+      if (net.minecraft.util.Util.isAndroid()) {
+         processors = Math.min(processors, 4);
+      }
+
+      int max2 = Math.max(1, MathHelper.clamp_int(processors - 2, 1, max / 5));
       if (n < 0) {
          this.countRenderBuilders = MathHelper.clamp_int(max2 * 8, 1, max);
       } else {

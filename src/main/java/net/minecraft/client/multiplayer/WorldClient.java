@@ -49,7 +49,7 @@ public class WorldClient extends World {
    public ChunkProviderClient clientChunkProvider;
    public Set<Entity> entitySpawnQueue = Sets.newHashSet();
    public Minecraft mc = Minecraft.getMinecraft();
-   public Set<ChunkCoordIntPair> previousActiveChunkSet = Sets.newHashSet();
+   public it.unimi.dsi.fastutil.longs.LongSet previousActiveChunkSet = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
    public boolean playerUpdate = false;
    public NetHandlerPlayClient sendQueue;
 
@@ -113,16 +113,20 @@ public class WorldClient extends World {
       }
 
       int n = 0;
+      it.unimi.dsi.fastutil.longs.LongIterator iterator = this.activeChunkSet.iterator();
 
-      for (ChunkCoordIntPair chunkCoordIntPair : this.activeChunkSet) {
-         if (!this.previousActiveChunkSet.contains(chunkCoordIntPair)) {
-            int n2 = chunkCoordIntPair.chunkXPos * 16;
-            int n3 = chunkCoordIntPair.chunkZPos * 16;
+      while (iterator.hasNext()) {
+         long key = iterator.nextLong();
+         if (!this.previousActiveChunkSet.contains(key)) {
+            int chunkX = (int)key;
+            int chunkZ = (int)(key >> 32);
+            int n2 = chunkX * 16;
+            int n3 = chunkZ * 16;
             this.theProfiler.startSection("getChunk");
-            Chunk chunkFromChunkCoords = this.getChunkFromChunkCoords(chunkCoordIntPair.chunkXPos, chunkCoordIntPair.chunkZPos);
+            Chunk chunkFromChunkCoords = this.getChunkFromChunkCoords(chunkX, chunkZ);
             this.playMoodSoundAndCheckLight(n2, n3, chunkFromChunkCoords);
             this.theProfiler.endSection();
-            this.previousActiveChunkSet.add(chunkCoordIntPair);
+            this.previousActiveChunkSet.add(key);
             if (++n >= 10) {
                return;
             }
@@ -238,7 +242,8 @@ public class WorldClient extends World {
 
    public void doVoidFogParticles(int posX, int posY, int posZ) {
       byte b = 16;
-      Random random = new Random();
+      // Reuse the world's Random instead of allocating (and time-seeding) one per tick.
+      Random random = this.rand;
       ItemStack heldItem = this.mc.thePlayer.getHeldItem();
       boolean flag = this.mc.playerController.getCurrentGameType() == GameType.CREATIVE
          && heldItem != null

@@ -6,6 +6,7 @@ import net.minecraft.init.Blocks;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.BlockPos.MutableBlockPos;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.Chunk.EnumCreateEntityType;
@@ -16,6 +17,7 @@ public class ChunkCache implements IBlockAccess {
    public int chunkZ;
    public Chunk[][] chunkArray;
    public boolean hasExtendedLevels;
+   private final MutableBlockPos neighborPos = new MutableBlockPos();
 
    public ChunkCache(World worldIn, BlockPos posFromIn, BlockPos posToIn, int subIn) {
       this.worldObj = worldIn;
@@ -94,9 +96,17 @@ public class ChunkCache implements IBlockAccess {
       if (pos.getY() >= 0 && pos.getY() < 256) {
          if (this.getBlockState(pos).getBlock().getUseNeighborBrightness()) {
             int n = 0;
+            // EnumFacing.VALUES is the shared array; pos.offset() allocated a
+            // BlockPos per direction on every face of every stairs/slab/glass.
+            MutableBlockPos neighbor = this.neighborPos;
 
-            for (EnumFacing enumFacing : EnumFacing.values()) {
-               int lightFor = this.getLightFor(enumSkyBlock, pos.offset(enumFacing));
+            for (EnumFacing enumFacing : EnumFacing.VALUES) {
+               neighbor.set(
+                  pos.getX() + enumFacing.getFrontOffsetX(),
+                  pos.getY() + enumFacing.getFrontOffsetY(),
+                  pos.getZ() + enumFacing.getFrontOffsetZ()
+               );
+               int lightFor = this.getLightFor(enumSkyBlock, neighbor);
                if (lightFor > n) {
                   n = lightFor;
                }

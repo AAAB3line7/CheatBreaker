@@ -316,34 +316,43 @@ public class EntityPlayerSP extends AbstractClientPlayer {
       this.mc.ingameGUI.getChatGUI().printChatMessage(chatComponent);
    }
 
+   // Called four times per tick; reuse the coordinates instead of allocating.
+   private final BlockPos.MutableBlockPos pushOutPos = new BlockPos.MutableBlockPos();
+   private final BlockPos.MutableBlockPos pushOutUpPos = new BlockPos.MutableBlockPos();
+
    @Override
    public boolean pushOutOfBlocks(double x, double y, double z) {
       if (this.noClip) {
          return false;
       }
 
-      BlockPos blockPos = new BlockPos(x, y, z);
-      double d = x - blockPos.getX();
-      double d2 = z - blockPos.getZ();
+      BlockPos.MutableBlockPos blockPos = this.pushOutPos.set(
+         net.minecraft.util.MathHelper.floor_double(x), net.minecraft.util.MathHelper.floor_double(y), net.minecraft.util.MathHelper.floor_double(z)
+      );
+      int cx = blockPos.getX();
+      int cy = blockPos.getY();
+      int cz = blockPos.getZ();
+      double d = x - cx;
+      double d2 = z - cz;
       if (!this.isOpenBlockSpace(blockPos)) {
          byte b = -1;
          double d3 = 9999.0;
-         if (this.isOpenBlockSpace(blockPos.west()) && d < d3) {
+         if (this.isOpenBlockSpace(blockPos.set(cx - 1, cy, cz)) && d < d3) {
             d3 = d;
             b = 0;
          }
 
-         if (this.isOpenBlockSpace(blockPos.east()) && 1.0 - d < d3) {
+         if (this.isOpenBlockSpace(blockPos.set(cx + 1, cy, cz)) && 1.0 - d < d3) {
             d3 = 1.0 - d;
             b = 1;
          }
 
-         if (this.isOpenBlockSpace(blockPos.north()) && d2 < d3) {
+         if (this.isOpenBlockSpace(blockPos.set(cx, cy, cz - 1)) && d2 < d3) {
             d3 = d2;
             b = 4;
          }
 
-         if (this.isOpenBlockSpace(blockPos.south()) && 1.0 - d2 < d3) {
+         if (this.isOpenBlockSpace(blockPos.set(cx, cy, cz + 1)) && 1.0 - d2 < d3) {
             d3 = 1.0 - d2;
             b = 5;
          }
@@ -370,7 +379,11 @@ public class EntityPlayerSP extends AbstractClientPlayer {
    }
 
    public boolean isOpenBlockSpace(BlockPos pos) {
-      return !this.worldObj.getBlockState(pos).getBlock().isNormalCube() && !this.worldObj.getBlockState(pos.up()).getBlock().isNormalCube();
+      return !this.worldObj.getBlockState(pos).getBlock().isNormalCube()
+         && !this.worldObj
+            .getBlockState(this.pushOutUpPos.set(pos.getX(), pos.getY() + 1, pos.getZ()))
+            .getBlock()
+            .isNormalCube();
    }
 
    @Override

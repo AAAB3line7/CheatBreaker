@@ -19,6 +19,8 @@ import net.minecraft.util.ResourceLocation;
 
 public class NotificationsMod
 extends AbstractMod {
+    private static final ResourceLocation ERROR_ICON = new ResourceLocation("client/icons/error-64.png");
+    private static final ResourceLocation INFO_ICON = new ResourceLocation("client/icons/info-64.png");
     public List<NotificationEntry> notificationEntryList = new CopyOnWriteArrayList<NotificationEntry>();
     public long longValue = System.currentTimeMillis();
 
@@ -146,13 +148,13 @@ extends AbstractMod {
             switch (this.notificationType) {
                 case ERROR: {
                     GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
-                    RenderUtils.drawSquareTextureViaRenderEngine(new ResourceLocation("client/icons/error-64.png"), 6.0f, n - 10 - n3 + 9, n2 + 4);
+                    RenderUtils.drawSquareTextureViaRenderEngine(ERROR_ICON, 6.0f, n - 10 - n3 + 9, n2 + 4);
                     Gui.drawRect((float)(n - 10) - f - 4.5f, (float)(n2 + 4), (float)(n - 10) - f - 4.0f, (float)(n2 + this.intValue2 - 4), -1342177281);
                     break;
                 }
                 case INFO: {
                     GlStateManager.color(1.0f, 1.0f, 1.0f, 0.65f);
-                    RenderUtils.drawSquareTextureViaRenderEngine(new ResourceLocation("client/icons/info-64.png"), 6.0f, n - 10 - n3 + 9, n2 + 4);
+                    RenderUtils.drawSquareTextureViaRenderEngine(INFO_ICON, 6.0f, n - 10 - n3 + 9, n2 + 4);
                     Gui.drawRect((float)(n - 10) - f - 4.5f, (float)(n2 + 4), (float)(n - 10) - f - 4.0f, (float)(n2 + this.intValue2 - 4), -1342177281);
                 }
             }

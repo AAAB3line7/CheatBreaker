@@ -876,7 +876,11 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    public void run3() {
-      byte b = 10;
+      // One second, not ten: strings that change every frame (coordinates, FPS,
+      // timers) create a new cache entry per frame, and each entry holds GL
+      // display lists until it expires. Live HUD strings are touched every
+      // frame, so a short expiry only drops genuinely dead entries.
+      byte b = 1;
       long l = this.longValue - 20 * b;
       ObjectIterator objectIterator = this.stringCacheMap.values().iterator();
 

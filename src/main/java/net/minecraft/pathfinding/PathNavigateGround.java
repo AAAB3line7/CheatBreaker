@@ -182,7 +182,7 @@ public class PathNavigateGround extends PathNavigate {
    }
 
    public boolean isPositionClear(int n, int n2, int n3, int n4, int n5, int n6, Vec3 vec3, double d, double d2) {
-      for (BlockPos blockPos : BlockPos.getAllInBox(new BlockPos(n, n2, n3), new BlockPos(n + n4 - 1, n2 + n5 - 1, n3 + n6 - 1))) {
+      for (BlockPos blockPos : BlockPos.getAllInBoxMutable(new BlockPos(n, n2, n3), new BlockPos(n + n4 - 1, n2 + n5 - 1, n3 + n6 - 1))) {
          double d3 = blockPos.getX() + 0.5 - vec3.xCoord;
          double d4 = blockPos.getZ() + 0.5 - vec3.zCoord;
          if (d3 * d + d4 * d2 >= 0.0) {

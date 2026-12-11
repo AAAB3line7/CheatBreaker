@@ -2,6 +2,7 @@ package net.minecraft.client.renderer.culling;
 
 import java.nio.Buffer;
 import java.nio.FloatBuffer;
+import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.GLAllocation;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.MathHelper;
@@ -26,17 +27,26 @@ public class ClippingHelperImpl extends ClippingHelper {
    }
 
    public void init() {
-      ((Buffer)this.projectionMatrixBuffer).clear();
-      ((Buffer)this.modelviewMatrixBuffer).clear();
-      ((Buffer)this.floatBuffer).clear();
-      GlStateManager.getFloat(2983, this.projectionMatrixBuffer);
-      GlStateManager.getFloat(2982, this.modelviewMatrixBuffer);
       float[] projectionMatrix = this.projectionMatrix;
       float[] modelviewMatrix = this.modelviewMatrix;
-      ((Buffer)this.projectionMatrixBuffer).flip().limit(16);
-      this.projectionMatrixBuffer.get(projectionMatrix);
-      ((Buffer)this.modelviewMatrixBuffer).flip().limit(16);
-      this.modelviewMatrixBuffer.get(modelviewMatrix);
+      if (ActiveRenderInfo.matricesValid) {
+         // ActiveRenderInfo just read the same two matrices this frame; another
+         // pair of glGetFloat calls would stall the driver for nothing.
+         for (int i = 0; i < 16; i++) {
+            projectionMatrix[i] = ActiveRenderInfo.PROJECTION.get(i);
+            modelviewMatrix[i] = ActiveRenderInfo.MODELVIEW.get(i);
+         }
+      } else {
+         ((Buffer)this.projectionMatrixBuffer).clear();
+         ((Buffer)this.modelviewMatrixBuffer).clear();
+         ((Buffer)this.floatBuffer).clear();
+         GlStateManager.getFloat(2983, this.projectionMatrixBuffer);
+         GlStateManager.getFloat(2982, this.modelviewMatrixBuffer);
+         ((Buffer)this.projectionMatrixBuffer).flip().limit(16);
+         this.projectionMatrixBuffer.get(projectionMatrix);
+         ((Buffer)this.modelviewMatrixBuffer).flip().limit(16);
+         this.modelviewMatrixBuffer.get(modelviewMatrix);
+      }
       this.clippingMatrix[0] = modelviewMatrix[0] * projectionMatrix[0] + modelviewMatrix[1] * projectionMatrix[4] + modelviewMatrix[2] * projectionMatrix[8] + modelviewMatrix[3] * projectionMatrix[12];
       this.clippingMatrix[1] = modelviewMatrix[0] * projectionMatrix[1] + modelviewMatrix[1] * projectionMatrix[5] + modelviewMatrix[2] * projectionMatrix[9] + modelviewMatrix[3] * projectionMatrix[13];
       this.clippingMatrix[2] = modelviewMatrix[0] * projectionMatrix[2] + modelviewMatrix[1] * projectionMatrix[6] + modelviewMatrix[2] * projectionMatrix[10] + modelviewMatrix[3] * projectionMatrix[14];

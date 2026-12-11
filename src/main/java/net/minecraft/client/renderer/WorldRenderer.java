@@ -103,17 +103,23 @@ public class WorldRenderer {
          );
       }
 
-      Integer[] integers = new Integer[n];
+      // Sort a primitive long[] (distance bits in the high half, quad index in
+      // the low half) instead of Integer[] + comparator: no boxing, no
+      // comparator calls. Distances are non-negative, so the int bits of the
+      // float sort in the same order. The result is consumed in descending
+      // distance order, exactly like the old comparator.
+      long[] order = new long[n];
 
-      for (int i = 0; i < integers.length; i++) {
-         integers[i] = i;
+      for (int i = 0; i < n; i++) {
+         order[i] = (long)Float.floatToIntBits(floats[i]) << 32 | i;
       }
 
-      Arrays.sort(integers, new Comparator<Integer>() {
-         public int compare(Integer integer, Integer integer2) {
-            return Floats.compare(floats[integer2], floats[integer]);
-         }
-      });
+      Arrays.sort(order);
+      int[] integers = new int[n];
+
+      for (int i = 0; i < n; i++) {
+         integers[i] = (int)order[n - 1 - i];
+      }
       BitSet bitSet = new BitSet();
       int nextOffset = this.vertexFormat.getNextOffset();
       int[] ints = new int[nextOffset];
@@ -175,7 +181,9 @@ public class WorldRenderer {
          System.arraycopy(this.quadSprites, 0, textureAtlasSprites, 0, n);
       }
 
-      return new WorldRenderer.State(ints, new VertexFormat(this.vertexFormat), textureAtlasSprites);
+      // VertexFormat is never mutated after setup; sharing avoids copying two
+      // lists per translucent chunk rebuild.
+      return new WorldRenderer.State(ints, this.vertexFormat, textureAtlasSprites);
    }
 
    public int getBufferSize() {
@@ -206,7 +214,7 @@ public class WorldRenderer {
       this.growBuffer(state.getRawBuffer().length);
       this.rawIntBuffer.put(state.getRawBuffer());
       this.vertexCount = state.getVertexCount();
-      this.vertexFormat = new VertexFormat(state.getVertexFormat());
+      this.vertexFormat = state.getVertexFormat();
       if (state.stateQuadSprites != null) {
          if (this.quadSprites == null) {
             this.quadSprites = this.quadSpritesPrev;

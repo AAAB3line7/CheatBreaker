@@ -469,14 +469,26 @@ public class Setting {
       return this.optionalHierarchyParents;
    }
 
+   private static final long CHROMA_CACHE_NANOS = 5000000L;
+   private long chromaCacheTime = Long.MIN_VALUE;
+   private int chromaCacheColor;
+
    public int getColorValue() {
       if (this.chroma) {
+         long now = System.nanoTime();
+         if (now - this.chromaCacheTime < CHROMA_CACHE_NANOS) {
+            return this.chromaCacheColor;
+         }
+
          Integer value = (Integer)this.value;
          int n = value >> 24 & 0xFF;
-         float f = (float)System.nanoTime() / 1.0E10F % 1.0F;
-         return this.speed
+         float f = (float)now / 1.0E10F % 1.0F;
+         int color = this.speed
             ? n << 24 | Color.HSBtoRGB((float)(System.currentTimeMillis() % 1000L) / 1000.0F, 1.0F, 1.0F) & 16777215
             : n << 24 | Color.HSBtoRGB(f, 1.0F, 1.0F) & 16777215;
+         this.chromaCacheTime = now;
+         this.chromaCacheColor = color;
+         return color;
       } else {
          return (Integer)this.value;
       }

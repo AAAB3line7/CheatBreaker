@@ -6,33 +6,26 @@ import java.util.Iterator;
 import java.util.List;
 
 public class IteratorCache {
-   public static Deque<IteratorCache.IteratorReusable<Object>> dequeIterators = new ArrayDeque<>();
+   // Per-thread pool: the old global deque was guarded by a monitor on every
+   // entity-list iteration, with no benefit on a single-thread-at-a-time path.
+   public static ThreadLocal<Deque<IteratorCache.IteratorReusable<Object>>> dequeIterators = ThreadLocal.withInitial(ArrayDeque::new);
 
    public static Iterator<Object> getReadOnly(List list) {
-      synchronized (dequeIterators) {
-         IteratorCache.IteratorReusable pollFirst = dequeIterators.pollFirst();
-         if (pollFirst == null) {
-            pollFirst = new IteratorCache.IteratorReadOnly();
-         }
-
-         pollFirst.setList(list);
-         return pollFirst;
+      Deque<IteratorCache.IteratorReusable<Object>> deque = dequeIterators.get();
+      IteratorCache.IteratorReusable pollFirst = deque.pollFirst();
+      if (pollFirst == null) {
+         pollFirst = new IteratorCache.IteratorReadOnly();
       }
+
+      pollFirst.setList(list);
+      return pollFirst;
    }
 
    public static void finished(IteratorCache.IteratorReusable<Object> iteratorReusable) {
-      synchronized (dequeIterators) {
-         if (dequeIterators.size() <= 1000) {
-            iteratorReusable.setList(null);
-            dequeIterators.addLast(iteratorReusable);
-         }
-      }
-   }
-
-   static {
-      for (int i = 0; i < 1000; i++) {
-         IteratorCache.IteratorReadOnly iteratorReadOnly = new IteratorCache.IteratorReadOnly();
-         dequeIterators.add(iteratorReadOnly);
+      Deque<IteratorCache.IteratorReusable<Object>> deque = dequeIterators.get();
+      if (deque.size() <= 1000) {
+         iteratorReusable.setList(null);
+         deque.addLast(iteratorReusable);
       }
    }
 

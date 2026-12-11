@@ -71,8 +71,14 @@ public class CustomFontRenderer extends AbstractFontRenderer {
       StringBuilder sb = new StringBuilder();
       StringBuilder sb2 = new StringBuilder();
       boolean flag = false;
+      // getStringWidth ignores style toggles (the '§' code char is skipped), so
+      // the line width is a plain running sum: no need to re-measure the whole
+      // line for every character (that made this O(n^2)).
+      int width = 0;
+      Glyph[] glyphs = this.glyphs;
+      char[] chars = str.toCharArray();
 
-      for (char c : str.toCharArray()) {
+      for (char c : chars) {
          if (flag) {
             sb.append(c);
             flag = false;
@@ -81,8 +87,11 @@ public class CustomFontRenderer extends AbstractFontRenderer {
             flag = true;
          } else {
             sb.append(c);
-            int stringWidth = this.getStringWidth(sb.toString());
-            if (stringWidth >= d) {
+            if (c < glyphs.length) {
+               width += glyphs[c].width - 8 + this.charSpacing;
+            }
+
+            if (width >= d) {
                String str2 = sb.toString();
                String str3;
                String str4;
@@ -90,7 +99,7 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                   str4 = str2.substring(0, str2.lastIndexOf(" "));
                   str3 = str2.substring(str2.lastIndexOf(" "));
                   if (str3.startsWith(" ")) {
-                     str3 = str3.replaceFirst(" ", "");
+                     str3 = str3.substring(1);
                   }
                } else {
                   str4 = str2.substring(0, str2.length() - 1);
@@ -101,6 +110,7 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                String formatText = EnumChatFormatting.formatText(sb.toString());
                sb.setLength(0);
                sb.append(str3).append(formatText);
+               width = this.getStringWidth(sb.toString());
             }
          }
       }
@@ -157,7 +167,7 @@ public class CustomFontRenderer extends AbstractFontRenderer {
          // glGetInteger(GL_TEXTURE_BINDING_2D) is a synchronous driver query on every string
          // draw; GlStateManager already tracks the bound texture in Java.
          int glGetInteger = GlStateManager.getBoundTexture();
-         GL11.glBindTexture(3553, this.dynamicTexture.getGlTextureId());
+         GlStateManager.bindTexture(this.dynamicTexture.getGlTextureId());
 
          for (int i = 0; i < n2; i++) {
             char charAt = str.charAt(i);
@@ -181,10 +191,10 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                   } else if (n3 == 17) {
                      flag3 = true;
                      if (flag4) {
-                        GL11.glBindTexture(3553, this.getBoldItalicTexture().getGlTextureId());
+                        GlStateManager.bindTexture(this.getBoldItalicTexture().getGlTextureId());
                         glyphs = this.boldItalicGlyphs;
                      } else {
-                        GL11.glBindTexture(3553, this.getBoldTexture().getGlTextureId());
+                        GlStateManager.bindTexture(this.getBoldTexture().getGlTextureId());
                         glyphs = this.boldGlyphs;
                      }
                   } else if (n3 == 18) {
@@ -194,10 +204,10 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                   } else if (n3 == 20) {
                      flag4 = true;
                      if (flag3) {
-                        GL11.glBindTexture(3553, this.getBoldItalicTexture().getGlTextureId());
+                        GlStateManager.bindTexture(this.getBoldItalicTexture().getGlTextureId());
                         glyphs = this.boldItalicGlyphs;
                      } else {
-                        GL11.glBindTexture(3553, this.getItalicTexture().getGlTextureId());
+                        GlStateManager.bindTexture(this.getItalicTexture().getGlTextureId());
                         glyphs = this.italicGlyphs;
                      }
                   } else if (n3 == 21) {
@@ -207,7 +217,7 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                      flag6 = false;
                      flag5 = false;
                      GlStateManager.color((n >> 16 & 0xFF) / 255.0F, (n >> 8 & 0xFF) / 255.0F, (n & 0xFF) / 255.0F, f);
-                     GL11.glBindTexture(3553, this.dynamicTexture.getGlTextureId());
+                     GlStateManager.bindTexture(this.dynamicTexture.getGlTextureId());
                      glyphs = this.glyphs;
                   }
                } else {
@@ -216,7 +226,7 @@ public class CustomFontRenderer extends AbstractFontRenderer {
                   flag2 = false;
                   flag6 = false;
                   flag5 = false;
-                  GL11.glBindTexture(3553, this.dynamicTexture.getGlTextureId());
+                  GlStateManager.bindTexture(this.dynamicTexture.getGlTextureId());
                   glyphs = this.glyphs;
                   if (n3 < 0 || n3 > 15) {
                      n3 = 15;
@@ -259,8 +269,7 @@ public class CustomFontRenderer extends AbstractFontRenderer {
          }
 
          GlStateManager.disableBlend();
-         GL11.glBindTexture(3553, glGetInteger);
-         GL11.glHint(3155, 4352);
+         GlStateManager.bindTexture(glGetInteger);
          GlStateManager.popMatrix();
       }
 
@@ -281,27 +290,42 @@ public class CustomFontRenderer extends AbstractFontRenderer {
 
    public List<String> splitIntoLines(String str, double d) {
       ArrayList list = new ArrayList();
-      String str2 = "";
+      StringBuilder sb = new StringBuilder();
+      int width = 0;
       char c = '\uffff';
+      Glyph[] glyphs = this.glyphs;
       char[] toCharArray = str.toCharArray();
+      boolean colorCode = false;
 
       for (int i = 0; i < toCharArray.length; i++) {
          char c2 = toCharArray[i];
-         if (c2 == 167 && i < toCharArray.length - 1) {
-            c = toCharArray[i + 1];
-         }
+         if (colorCode) {
+            // Second char of a § sequence: never contributes width.
+            colorCode = false;
+            sb.append(c2);
+         } else if (c2 == 167) {
+            if (i < toCharArray.length - 1) {
+               c = toCharArray[i + 1];
+            }
 
-         StringBuilder sb = new StringBuilder();
-         if (this.getStringWidth(sb.append(str2).append(c2).toString()) < d) {
-            str2 = str2 + c2;
+            colorCode = true;
+            sb.append(c2);
          } else {
-            list.add(str2);
-            str2 = 167 + c + String.valueOf(c2);
+            int charWidth = c2 < glyphs.length ? glyphs[c2].width - 8 + this.charSpacing : 0;
+            if (width + charWidth < d) {
+               sb.append(c2);
+               width += charWidth;
+            } else {
+               list.add(sb.toString());
+               sb.setLength(0);
+               sb.append(167 + c + String.valueOf(c2));
+               width = this.getStringWidth(sb.toString());
+            }
          }
       }
 
-      if (str2.length() > 0) {
-         list.add(str2);
+      if (sb.length() > 0) {
+         list.add(sb.toString());
       }
 
       return list;

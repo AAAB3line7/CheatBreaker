@@ -4,6 +4,7 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockLiquid;
+import net.minecraft.client.Minecraft;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
@@ -26,10 +27,16 @@ public class ActiveRenderInfo {
    public static float rotationYZ;
    public static float rotationXY;
 
+   /** Set when MODELVIEW/PROJECTION hold this frame's camera matrices. */
+   public static boolean matricesValid;
+
    public static void updateRenderInfo(EntityPlayer entityplayerIn, boolean flag) {
       GlStateManager.getFloat(2982, MODELVIEW);
       GlStateManager.getFloat(2983, PROJECTION);
-      GL11.glGetInteger(2978, VIEWPORT);
+      // The only caller runs right after the world viewport is set; querying
+      // GL_VIEWPORT here was a synchronous driver query every frame.
+      VIEWPORT.put(0, 0).put(1, 0).put(2, Minecraft.getMinecraft().displayWidth).put(3, Minecraft.getMinecraft().displayHeight);
+      matricesValid = true;
       float f = (VIEWPORT.get(0) + VIEWPORT.get(2)) / 2;
       float f2 = (VIEWPORT.get(1) + VIEWPORT.get(3)) / 2;
       GLU.gluUnProject(f, f2, 0.0F, MODELVIEW, PROJECTION, VIEWPORT, OBJECTCOORDS);

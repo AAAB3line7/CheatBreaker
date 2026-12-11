@@ -9,6 +9,7 @@ import org.lwjgl.opengl.GL11;
 public class VertexBuffer {
    public VertexFormat vertexFormat;
    public int glBufferId;
+   public int glVaoId = -1;
    public int count;
    public VboRegion vboRegion;
    public VboRange vboRange;
@@ -51,6 +52,10 @@ public class VertexBuffer {
    }
 
    public void deleteGlBuffers() {
+      if (this.glVaoId >= 0) {
+         org.lwjgl.opengl.GL30.glDeleteVertexArrays(this.glVaoId);
+         this.glVaoId = -1;
+      }
       if (this.glBufferId >= 0) {
          OpenGlHelper.glDeleteBuffers(this.glBufferId);
          this.glBufferId = -1;

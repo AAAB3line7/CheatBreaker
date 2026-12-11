@@ -203,9 +203,14 @@ public abstract class LayerArmorBase<T extends ModelBase> implements LayerRender
    }
 
    public ResourceLocation getArmorResource(ItemArmor itemArmor, boolean flag, String str) {
-      String format = String.format(
-         "textures/models/armor/%s_layer_%d%s.png", itemArmor.getArmorMaterial().getName(), flag ? 2 : 1, str == null ? "" : String.format("_%s", str)
-      );
+      // Concatenation instead of String.format: this runs for every armour piece
+      // every frame and Formatter is a notoriously slow path.
+      String format = "textures/models/armor/"
+         + itemArmor.getArmorMaterial().getName()
+         + "_layer_"
+         + (flag ? 2 : 1)
+         + (str == null ? "" : "_" + str)
+         + ".png";
       ResourceLocation resourceLocation = ARMOR_TEXTURE_RES_MAP.get(format);
       if (resourceLocation == null) {
          resourceLocation = new ResourceLocation(format);
@@ -233,9 +238,13 @@ public abstract class LayerArmorBase<T extends ModelBase> implements LayerRender
          name = name.substring(indexOf + 1);
       }
 
-      String format = String.format(
-         "%s:textures/models/armor/%s_layer_%d%s.png", str2, name, this.isSlotForLeggings(n) ? 2 : 1, str == null ? "" : String.format("_%s", str)
-      );
+      String format = str2
+         + ":textures/models/armor/"
+         + name
+         + "_layer_"
+         + (this.isSlotForLeggings(n) ? 2 : 1)
+         + (str == null ? "" : "_" + str)
+         + ".png";
       format = Reflector.callString(Reflector.ForgeHooksClient_getArmorTexture, entity, itemStack, format, n, str);
       ResourceLocation resourceLocation = ARMOR_TEXTURE_RES_MAP.get(format);
       if (resourceLocation == null) {

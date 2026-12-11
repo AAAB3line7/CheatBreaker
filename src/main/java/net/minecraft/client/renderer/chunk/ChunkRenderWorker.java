@@ -22,8 +22,14 @@ public class ChunkRenderWorker implements Runnable {
    public static Logger LOGGER = LogManager.getLogger();
    public ChunkRenderDispatcher chunkRenderDispatcher;
    public RegionRenderCacheBuilder regionRenderCacheBuilder;
+   // On a phone the big.LITTLE cores plus the render worker threads thrash
+   // each other; four compile threads is plenty.
    public static ListeningExecutorService listeningExecutorService = MoreExecutors.listeningDecorator(
-      Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
+      Executors.newFixedThreadPool(
+         net.minecraft.util.Util.isAndroid()
+            ? Math.min(Runtime.getRuntime().availableProcessors(), 4)
+            : Runtime.getRuntime().availableProcessors()
+      )
    );
 
    public ChunkRenderWorker(ChunkRenderDispatcher chunkRenderDispatcher) {

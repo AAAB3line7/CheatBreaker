@@ -10,25 +10,29 @@ public class TextLabel extends UIElement {
    public String text;
    public ColorAnimation colorAnimation;
 
+   private String cachedWrapSource;
+   private String[] cachedWrapLines;
+
    @Override
    public void render(float f, float f2, boolean flag) {
       if (this.flag) {
-         String wrapToString = TextUtils.wrapSequence(this.text).setMaxWidth(50).setHyphenate(false).wrapToString();
-         String[] split = wrapToString.split("\n");
+         // Wrapping is O(text) and the label rarely changes; cache the split
+         // lines instead of re-wrapping every frame.
+         if (this.cachedWrapLines == null || this.text == null || !this.text.equals(this.cachedWrapSource)) {
+            this.cachedWrapSource = this.text;
+            this.cachedWrapLines = TextUtils.wrapSequence(this.text).setMaxWidth(50).setHyphenate(false).wrapToString().split("\n");
+         }
+
+         String[] split = this.cachedWrapLines;
          int n = -3;
+         float fontSize = CheatBreaker.getInstance().getFontManager().playRegular14.getFont().getSize();
+         int color = this.colorAnimation.getColor(this.containsPoint(f, f2) && flag).getRGB();
 
          for (String str : split) {
             CheatBreaker.getInstance()
                .getFontManager()
                .playRegular14
-               .drawStringWithOutline(
-                  str,
-                  this.x,
-                  this.y
-                     - CheatBreaker.getInstance().getFontManager().playRegular14.getFont().getSize() / 2.0F
-                     + n * CheatBreaker.getInstance().getFontManager().playRegular14.getFont().getSize() / 2.0F,
-                  this.colorAnimation.getColor(this.containsPoint(f, f2) && flag).getRGB()
-               );
+               .drawStringWithOutline(str, this.x, this.y - fontSize / 2.0F + n * fontSize / 2.0F, color);
             n++;
          }
       } else {

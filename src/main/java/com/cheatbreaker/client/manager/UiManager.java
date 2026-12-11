@@ -42,7 +42,7 @@ public class UiManager extends AbstractManager {
    }
 
    public float getFloatValue() {
-      ScaledResolution scaledResolution = new ScaledResolution(Minecraft.getMinecraft());
+      ScaledResolution scaledResolution = ScaledResolution.get(Minecraft.getMinecraft());
       if (this.cheatBreaker.getKeybindSettings().useLegacyScaling.getBooleanValue()) {
          switch (Minecraft.getMinecraft().gameSettings.guiScale) {
             case 0:

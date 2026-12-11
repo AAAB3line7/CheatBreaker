@@ -282,7 +282,7 @@ public abstract class AbstractBackgroundHudMod extends AbstractHudMod {
             .fontRendererObj
             .drawString(
                this.displayText,
-               this.hudWidth / 2.0F * f - this.mc.fontRendererObj.getStringWidth(this.displayText) / 2 + this.extraWidth * f / 2.0F + 0.6F,
+               this.hudWidth / 2.0F * f - stringWidth / 2 + this.extraWidth * f / 2.0F + 0.6F,
                this.boxHeight / 2.0F * f - 3.49F,
                this.getTextColor(),
                this.shouldDrawShadow()
@@ -309,16 +309,17 @@ public abstract class AbstractBackgroundHudMod extends AbstractHudMod {
    }
 
    public boolean hasLowContrast() {
-      Color color = new Color(this.textColor.getColorValue(), true);
-      Color color2 = new Color(this.backgroundColor.getColorValue(), true);
-      double luminance = this.getLuminance(color);
-      double luminance2 = this.getLuminance(color2);
+      int text = this.textColor.getColorValue();
+      int background = this.backgroundColor.getColorValue();
+      double luminance = (0.299 * (text >> 16 & 0xFF) + 0.587 * (text >> 8 & 0xFF) + 0.114 * (text & 0xFF)) / 255.0;
+      double luminance2 = (0.299 * (background >> 16 & 0xFF) + 0.587 * (background >> 8 & 0xFF) + 0.114 * (background & 0xFF)) / 255.0;
       return Math.abs(luminance - luminance2) < 0.3;
    }
 
    public String formatText(String str) {
       try {
-         return this.showBackgroundValue.getStringValue().replaceAll("%LABEL%", this.getLabelText()).replaceAll("%VALUE%", str);
+         // Literal replace: replaceAll compiled two regexes per HUD element per frame.
+         return this.showBackgroundValue.getStringValue().replace("%LABEL%", this.getLabelText()).replace("%VALUE%", str);
       } catch (NullPointerException e) {
          return "";
       }

@@ -20,9 +20,11 @@ import org.apache.commons.lang3.ObjectUtils;
 
 public class DataWatcher {
    public boolean isBlank = true;
-   public Map<Integer, DataWatcher.WatchableObject> watchedObjects = Maps.newHashMap();
+   // Concurrent map instead of HashMap + ReentrantReadWriteLock: every flag,
+   // health and air read went through a read lock (atomic op + barrier) on
+   // ARM, while the map structure only changes during entity construction.
+   public Map<Integer, DataWatcher.WatchableObject> watchedObjects = Maps.newConcurrentMap();
    public static Map<Class<?>, Integer> dataTypes = Maps.newHashMap();
-   public ReadWriteLock lock = new ReentrantReadWriteLock();
    public boolean objectChanged;
    public BiomeGenBase spawnBiome = BiomeGenBase.plains;
    public BlockPos spawnPosition = BlockPos.ORIGIN;
@@ -47,17 +49,13 @@ public class DataWatcher {
       }
 
       DataWatcher.WatchableObject watchableObject = new DataWatcher.WatchableObject(integer, id, object);
-      this.lock.writeLock().lock();
       this.watchedObjects.put(id, watchableObject);
-      this.lock.writeLock().unlock();
       this.isBlank = false;
    }
 
    public void addObjectByDataType(int id, int type) {
       DataWatcher.WatchableObject watchableObject = new DataWatcher.WatchableObject(type, id, null);
-      this.lock.writeLock().lock();
       this.watchedObjects.put(id, watchableObject);
-      this.lock.writeLock().unlock();
       this.isBlank = false;
    }
 
@@ -86,20 +84,14 @@ public class DataWatcher {
    }
 
    public DataWatcher.WatchableObject getWatchedObject(int id) {
-      this.lock.readLock().lock();
-
-      DataWatcher.WatchableObject watchableObject;
       try {
-         watchableObject = this.watchedObjects.get(id);
+         return this.watchedObjects.get(id);
       } catch (Throwable e) {
          CrashReport makeCrashReport = CrashReport.makeCrashReport(e, "Getting synched entity data");
          CrashReportCategory makeCategory = makeCrashReport.makeCategory("Synched entity data");
          makeCategory.addCrashSection("Data ID", id);
          throw new ReportedException(makeCrashReport);
       }
-
-      this.lock.readLock().unlock();
-      return watchableObject;
    }
 
    public Rotations getWatchableObjectRotations(int id) {
@@ -138,8 +130,6 @@ public class DataWatcher {
    public List<DataWatcher.WatchableObject> getChanged() {
       ArrayList list = null;
       if (this.objectChanged) {
-         this.lock.readLock().lock();
-
          for (DataWatcher.WatchableObject watchableObject : this.watchedObjects.values()) {
             if (watchableObject.isWatched()) {
                watchableObject.setWatched(false);
@@ -150,8 +140,6 @@ public class DataWatcher {
                list.add(watchableObject);
             }
          }
-
-         this.lock.readLock().unlock();
       }
 
       this.objectChanged = false;
@@ -159,19 +147,15 @@ public class DataWatcher {
    }
 
    public void writeTo(PacketBuffer buffer) throws IOException {
-      this.lock.readLock().lock();
-
       for (DataWatcher.WatchableObject watchableObject : this.watchedObjects.values()) {
          writeWatchableObjectToPacketBuffer(buffer, watchableObject);
       }
 
-      this.lock.readLock().unlock();
       buffer.writeByte(127);
    }
 
    public List<DataWatcher.WatchableObject> getAllWatched() {
       ArrayList list = null;
-      this.lock.readLock().lock();
 
       for (DataWatcher.WatchableObject watchableObject : this.watchedObjects.values()) {
          if (list == null) {
@@ -181,7 +165,6 @@ public class DataWatcher {
          list.add(watchableObject);
       }
 
-      this.lock.readLock().unlock();
       return list;
    }
 
@@ -272,8 +255,6 @@ public class DataWatcher {
    }
 
    public void updateWatchedObjectsFromList(List<DataWatcher.WatchableObject> list) {
-      this.lock.writeLock().lock();
-
       for (DataWatcher.WatchableObject watchableObject : list) {
          DataWatcher.WatchableObject watchableObject2 = this.watchedObjects.get(watchableObject.getDataValueId());
          if (watchableObject2 != null) {
@@ -282,7 +263,6 @@ public class DataWatcher {
          }
       }
 
-      this.lock.writeLock().unlock();
       this.objectChanged = true;
    }
 

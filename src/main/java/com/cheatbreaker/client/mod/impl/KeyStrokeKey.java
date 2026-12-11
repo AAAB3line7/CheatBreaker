@@ -66,13 +66,11 @@ public class KeyStrokeKey {
       int n8;
       if ((float)(System.currentTimeMillis() - this.lastChangeTime) < value) {
          float f3 = (float)(System.currentTimeMillis() - this.lastChangeTime) / value;
-         n8 = new Color(
-               (int)Math.abs(f3 * this.backgroundTo.getRed() + (1.0F - f3) * this.backgroundFrom.getRed()),
-               (int)Math.abs(f3 * this.backgroundTo.getGreen() + (1.0F - f3) * this.backgroundFrom.getGreen()),
-               (int)Math.abs(f3 * this.backgroundTo.getBlue() + (1.0F - f3) * this.backgroundFrom.getBlue()),
-               (int)Math.abs(f3 * this.backgroundTo.getAlpha() + (1.0F - f3) * this.backgroundFrom.getAlpha())
-            )
-            .getRGB();
+         int r = (int)Math.abs(f3 * this.backgroundTo.getRed() + (1.0F - f3) * this.backgroundFrom.getRed());
+         int g = (int)Math.abs(f3 * this.backgroundTo.getGreen() + (1.0F - f3) * this.backgroundFrom.getGreen());
+         int b = (int)Math.abs(f3 * this.backgroundTo.getBlue() + (1.0F - f3) * this.backgroundFrom.getBlue());
+         int a = (int)Math.abs(f3 * this.backgroundTo.getAlpha() + (1.0F - f3) * this.backgroundFrom.getAlpha());
+         n8 = (a & 255) << 24 | (r & 255) << 16 | (g & 255) << 8 | (b & 255);
       } else {
          n8 = flag2 ? n4 : n3;
       }
@@ -92,9 +90,9 @@ public class KeyStrokeKey {
          int abs6 = (int)Math.abs(f4 * this.cpsTextTo.getGreen() + (1.0F - f4) * this.cpsTextFrom.getGreen());
          int abs7 = (int)Math.abs(f4 * this.cpsTextTo.getBlue() + (1.0F - f4) * this.cpsTextFrom.getBlue());
          int abs8 = (int)Math.abs(f4 * this.cpsTextTo.getAlpha() + (1.0F - f4) * this.cpsTextFrom.getAlpha());
-         n9 = new Color(abs, abs2, abs3, abs4).getRGB();
-         n10 = new Color(abs5, abs6, abs7, abs8).getRGB();
-         n11 = new Color(abs / 4, abs2 / 4, abs3 / 4, abs4).getRGB();
+         n9 = (abs4 & 255) << 24 | (abs & 255) << 16 | (abs2 & 255) << 8 | (abs3 & 255);
+         n10 = (abs8 & 255) << 24 | (abs5 & 255) << 16 | (abs6 & 255) << 8 | (abs7 & 255);
+         n11 = (abs4 & 255) << 24 | (abs / 4 & 255) << 16 | (abs2 / 4 & 255) << 8 | (abs3 / 4 & 255);
       } else {
          n9 = flag2 ? n2 : n;
          n10 = flag2 ? keyStrokesMod.cpsColorPressed.getColorValue() : keyStrokesMod.cpsColor.getColorValue();
@@ -106,20 +104,20 @@ public class KeyStrokeKey {
          int n17 = n13 >> 16 & 0xFF;
          int n18 = n13 >> 8 & 0xFF;
          int n19 = n13 & 0xFF;
-         n11 = flag2 ? new Color(n14 / 4, n15 / 4, n16 / 4).getRGB() : new Color(n17 / 4, n18 / 4, n19 / 4).getRGB();
+         n11 = flag2
+            ? 0xFF000000 | (n14 / 4 & 255) << 16 | (n15 / 4 & 255) << 8 | (n16 / 4 & 255)
+            : 0xFF000000 | (n17 / 4 & 255) << 16 | (n18 / 4 & 255) << 8 | (n19 / 4 & 255);
       }
 
       float value3 = (Float)keyStrokesMod.borderFadeTime.getValue();
       int n12;
       if ((float)(System.currentTimeMillis() - this.lastChangeTime) < value3) {
          float f3 = (float)(System.currentTimeMillis() - this.lastChangeTime) / value3;
-         n12 = new Color(
-               (int)Math.abs(f3 * this.borderTo.getRed() + (1.0F - f3) * this.borderFrom.getRed()),
-               (int)Math.abs(f3 * this.borderTo.getGreen() + (1.0F - f3) * this.borderFrom.getGreen()),
-               (int)Math.abs(f3 * this.borderTo.getBlue() + (1.0F - f3) * this.borderFrom.getBlue()),
-               (int)Math.abs(f3 * this.borderTo.getAlpha() + (1.0F - f3) * this.borderFrom.getAlpha())
-            )
-            .getRGB();
+         int r = (int)Math.abs(f3 * this.borderTo.getRed() + (1.0F - f3) * this.borderFrom.getRed());
+         int g = (int)Math.abs(f3 * this.borderTo.getGreen() + (1.0F - f3) * this.borderFrom.getGreen());
+         int b = (int)Math.abs(f3 * this.borderTo.getBlue() + (1.0F - f3) * this.borderFrom.getBlue());
+         int a = (int)Math.abs(f3 * this.borderTo.getAlpha() + (1.0F - f3) * this.borderFrom.getAlpha());
+         n12 = (a & 255) << 24 | (r & 255) << 16 | (g & 255) << 8 | (b & 255);
       } else {
          n12 = flag2 ? n6 : n5;
       }

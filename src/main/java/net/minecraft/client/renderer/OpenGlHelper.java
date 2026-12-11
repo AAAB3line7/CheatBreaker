@@ -86,10 +86,21 @@ public class OpenGlHelper {
    public static float lastBrightnessY = 0.0F;
    public static boolean openGL31;
    public static boolean vboRegions;
+   public static boolean vaoSupported;
+   private static Boolean vaoDisabled;
    public static int GL_COPY_READ_BUFFER;
    public static int GL_COPY_WRITE_BUFFER;
    public static final int GL_QUADS = 7;
    public static final int GL_TRIANGLES = 4;
+
+   /** True when the VAO draw path may be used (driver support and the runtime switch). */
+   public static boolean useVao() {
+      if (vaoDisabled == null) {
+         vaoDisabled = !vaoSupported || new java.io.File(Minecraft.getMinecraft().mcDataDir, "ocb-no-vao.on").isFile();
+      }
+
+      return !vaoDisabled;
+   }
 
    public static void initializeTextures() {
       Config.initDisplay();
@@ -108,6 +119,36 @@ public class OpenGlHelper {
       boolean flag = openGL31 || capabilities.GL_ARB_copy_buffer;
       boolean flag2 = capabilities.OpenGL14;
       vboRegions = flag && flag2;
+      // Vertex array objects remove the per-draw vertex pointer setup. Probe
+      // them instead of trusting the reported version: some Android wrappers
+      // claim GL 3.x but do not implement every entry point.
+      vaoSupported = false;
+      if (capabilities.OpenGL30) {
+         int vao = 0;
+         try {
+            GL11.glGetError();
+            vao = GL30.glGenVertexArrays();
+            if (vao > 0) {
+               GL30.glBindVertexArray(vao);
+               GL30.glBindVertexArray(0);
+               vaoSupported = GL11.glGetError() == 0;
+            }
+         } catch (Throwable throwable) {
+            vaoSupported = false;
+         } finally {
+            if (vao > 0) {
+               try {
+                  GL30.glDeleteVertexArrays(vao);
+               } catch (Throwable ignored) {
+               }
+            }
+
+            // Drop any error left by a partial probe so later checks stay clean.
+            GL11.glGetError();
+         }
+      }
+
+      logText = logText + "VAO: " + vaoSupported + "\n";
       if (!vboRegions) {
          ArrayList list = new ArrayList();
          if (!flag) {
