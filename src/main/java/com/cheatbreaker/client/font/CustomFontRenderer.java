@@ -344,11 +344,14 @@ public class CustomFontRenderer extends AbstractFontRenderer {
 
          for (int i = 0; i < split.length; i++) {
             String str3 = split[i];
+            // toCharArray() copies the string; calling it in the loop condition
+            // and for every access made this quadratic.
+            char[] wordChars = str3.toCharArray();
 
-            for (int j = 0; j < str3.toCharArray().length; j++) {
-               char c2 = str3.toCharArray()[j];
-               if (c2 == 167 && j < str3.toCharArray().length - 1) {
-                  c = str3.toCharArray()[j + 1];
+            for (int j = 0; j < wordChars.length; j++) {
+               char c2 = wordChars[j];
+               if (c2 == 167 && j < wordChars.length - 1) {
+                  c = wordChars[j + 1];
                }
             }
 

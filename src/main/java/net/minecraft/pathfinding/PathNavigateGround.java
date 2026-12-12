@@ -89,10 +89,19 @@ public class PathNavigateGround extends PathNavigate {
 
    @Override
    public boolean isDirectPathBetweenPoints(Vec3 posVec31, Vec3 posVec32, int sizeX, int sizeY, int sizeZ) {
+      return this.isDirectPathBetweenPoints(posVec31, posVec32.xCoord, posVec32.zCoord, sizeX, sizeY, sizeZ);
+   }
+
+   @Override
+   public boolean isDirectPathBetweenPoints(Vec3 posVec31, double targetX, double targetY, double targetZ, int sizeX, int sizeY, int sizeZ) {
+      return this.isDirectPathBetweenPoints(posVec31, targetX, targetZ, sizeX, sizeY, sizeZ);
+   }
+
+   private boolean isDirectPathBetweenPoints(Vec3 posVec31, double targetX, double targetZ, int sizeX, int sizeY, int sizeZ) {
       int n = MathHelper.floor_double(posVec31.xCoord);
       int n2 = MathHelper.floor_double(posVec31.zCoord);
-      double d = posVec32.xCoord - posVec31.xCoord;
-      double d2 = posVec32.zCoord - posVec31.zCoord;
+      double d = targetX - posVec31.xCoord;
+      double d2 = targetZ - posVec31.zCoord;
       double d3 = d * d + d2 * d2;
       if (d3 < 1.0E-8) {
          return false;
@@ -125,8 +134,8 @@ public class PathNavigateGround extends PathNavigate {
       d8 /= d2;
       int n3 = d < 0.0 ? -1 : 1;
       int n4 = d2 < 0.0 ? -1 : 1;
-      int n5 = MathHelper.floor_double(posVec32.xCoord);
-      int n6 = MathHelper.floor_double(posVec32.zCoord);
+      int n5 = MathHelper.floor_double(targetX);
+      int n6 = MathHelper.floor_double(targetZ);
       int n7 = n5 - n;
       int n8 = n6 - n2;
 

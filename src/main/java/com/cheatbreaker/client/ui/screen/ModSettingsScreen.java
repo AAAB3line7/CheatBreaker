@@ -28,7 +28,7 @@ public class ModSettingsScreen extends GuiScreen {
    @Override
    public void mouseClicked(int n, int n2, int n3) {
       if (n3 == 0) {
-         ScaledResolution scaledResolution = new ScaledResolution(this.mc);
+         ScaledResolution scaledResolution = ScaledResolution.get(this.mc);
          AnchorPoint anchorPointAt = AnchorPointUtils.getAnchorPointAt(n, n2, scaledResolution);
          this.abstractMod.setAnchorPoint(anchorPointAt);
          Minecraft.getMinecraft().getSoundHandler().playSound(PositionedSoundRecord.create(new ResourceLocation("gui.button.press"), 1.0F));
@@ -58,7 +58,7 @@ public class ModSettingsScreen extends GuiScreen {
          this.width / 3 + this.width / 6, this.height / 3 * 2, this.width / 3 + this.width / 6 + 0.5F, this.height, 0.0, 1862270976
       );
       float f2 = 1.0F / CheatBreaker.getInstance().getUiManager().getFloatValue() / this.abstractMod.getHudScale();
-      ScaledResolution scaledResolution = new ScaledResolution(this.mc);
+      ScaledResolution scaledResolution = ScaledResolution.get(this.mc);
       float[] cellOrigin = AnchorPointUtils.getCellOrigin(n, n2, scaledResolution);
       AnchorPoint anchorPointAt = AnchorPointUtils.getAnchorPointAt(n, n2, scaledResolution);
       if (anchorPointAt != AnchorPoint.MIDDLE_MIDDLE) {

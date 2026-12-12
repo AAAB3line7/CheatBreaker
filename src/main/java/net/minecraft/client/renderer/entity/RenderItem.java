@@ -87,6 +87,18 @@ public class RenderItem implements IResourceManagerReloadListener {
    public TextureManager textureManager;
    public ModelManager modelManager;
    public ItemModelMesher itemModelMesher;
+   // Reused per render call: these events are dispatched synchronously and the
+   // callers do not read them back afterwards.
+   private final EntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent itemRenderEvent =
+      new EntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent(null, null, null, null, null, null, false);
+   private final CustomEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent itemEffectEvent =
+      new CustomEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent(null, null, null, null, null, null, null, false);
+   private final IBakedModelItemCameraTransformsTransformTypeItemStackEvent2 itemTransformEvent2 =
+      new IBakedModelItemCameraTransformsTransformTypeItemStackEvent2(null, null, null);
+   private final IBakedModelItemCameraTransformsTransformTypeItemStackEvent1 itemTransformEvent1 =
+      new IBakedModelItemCameraTransformsTransformTypeItemStackEvent1(null, null, null);
+   private final EntityLivingBaseIBakedModelItemCameraTransformsTransformTypeItemStackStringEvent livingItemEvent =
+      new EntityLivingBaseIBakedModelItemCameraTransformsTransformTypeItemStackStringEvent(null, null, null, null, null);
 
    public RenderItem(TextureManager textureManager, ModelManager modelManager) {
       this.textureManager = textureManager;
@@ -1004,13 +1016,16 @@ public class RenderItem implements IResourceManagerReloadListener {
                bakedModel = CustomItems.getCustomItemModel(itemStack, bakedModel, this.modelLocation, false);
             }
 
-            CheatBreaker.getInstance()
-               .getEventBus()
-               .handleEvent(
-                  new EntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent(
-                     this, transformType, bakedModel, null, str, itemStack, this.renderItemGui
-                  )
-               );
+            EntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent itemRenderEvent = this.itemRenderEvent;
+            itemRenderEvent.renderItem = this;
+            itemRenderEvent.transformType = transformType;
+            itemRenderEvent.bakedModel = bakedModel;
+            itemRenderEvent.entity = null;
+            itemRenderEvent.text = str;
+            itemRenderEvent.itemStack = itemStack;
+            itemRenderEvent.renderItemGui = this.renderItemGui;
+            itemRenderEvent.setFlag(false);
+            CheatBreaker.getInstance().getEventBus().handleEvent(itemRenderEvent);
             this.renderModelHasEmissive = false;
             this.renderModel(bakedModel, itemStack);
             if (this.renderModelHasEmissive) {
@@ -1025,9 +1040,16 @@ public class RenderItem implements IResourceManagerReloadListener {
 
             if (itemStack.hasEffect() && (!Config.isCustomItems() || !CustomItems.renderCustomEffect(this, itemStack, bakedModel))) {
                HudElementType hudElementType = this.renderItemGui ? HudElementType.ITEM : HudElementType.EFFECT;
-               CustomEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent = new CustomEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent(
-                  this, hudElementType, transformType, bakedModel, null, str, itemStack, this.renderItemGui
-               );
+               CustomEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent = this.itemEffectEvent;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.renderItem = this;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.hudElementType = hudElementType;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.transformType = transformType;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.bakedModel = bakedModel;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.entity = null;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.text = str;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.itemStack = itemStack;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.renderItemGui = this.renderItemGui;
+               customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.setFlag(false);
                CheatBreaker.getInstance().getEventBus().handleEvent(customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent);
                if (!customEntityIBakedModelItemCameraTransformsTransformTypeItemStackRenderItemStringBooleanEvent.isFlag()) {
                   this.render(bakedModel, str, itemStack);
@@ -1090,21 +1112,19 @@ public class RenderItem implements IResourceManagerReloadListener {
       GlStateManager.enableBlend();
       GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
       GlStateManager.pushMatrix();
-      IBakedModelItemCameraTransformsTransformTypeItemStackEvent2 bakedModelItemCameraTransformsTransformTypeItemStackEvent2 = new IBakedModelItemCameraTransformsTransformTypeItemStackEvent2(itemStack, bakedModel, transformType);
+      IBakedModelItemCameraTransformsTransformTypeItemStackEvent2 bakedModelItemCameraTransformsTransformTypeItemStackEvent2 = this.itemTransformEvent2;
+      bakedModelItemCameraTransformsTransformTypeItemStackEvent2.itemStack = itemStack;
+      bakedModelItemCameraTransformsTransformTypeItemStackEvent2.bakedModel = bakedModel;
+      bakedModelItemCameraTransformsTransformTypeItemStackEvent2.transformType = transformType;
+      bakedModelItemCameraTransformsTransformTypeItemStackEvent2.setFlag(false);
       CheatBreaker.getInstance().getEventBus().handleEvent(bakedModelItemCameraTransformsTransformTypeItemStackEvent2);
-      if (!bakedModelItemCameraTransformsTransformTypeItemStackEvent2.isFlag()) {
-         GlStateManager.translate(0.0F, 0.0F, 0.0F);
-         GlStateManager.rotate(0.0F, 1.0F, 1.0F, 1.0F);
-         GlStateManager.scale(1.0F, 1.0F, 1.0F);
-      }
 
-      IBakedModelItemCameraTransformsTransformTypeItemStackEvent1 bakedModelItemCameraTransformsTransformTypeItemStackEvent1 = new IBakedModelItemCameraTransformsTransformTypeItemStackEvent1(itemStack, bakedModel, transformType);
+      IBakedModelItemCameraTransformsTransformTypeItemStackEvent1 bakedModelItemCameraTransformsTransformTypeItemStackEvent1 = this.itemTransformEvent1;
+      bakedModelItemCameraTransformsTransformTypeItemStackEvent1.itemStack = itemStack;
+      bakedModelItemCameraTransformsTransformTypeItemStackEvent1.bakedModel = bakedModel;
+      bakedModelItemCameraTransformsTransformTypeItemStackEvent1.transformType = transformType;
+      bakedModelItemCameraTransformsTransformTypeItemStackEvent1.setFlag(false);
       CheatBreaker.getInstance().getEventBus().handleEvent(bakedModelItemCameraTransformsTransformTypeItemStackEvent1);
-      if (!bakedModelItemCameraTransformsTransformTypeItemStackEvent1.isFlag()) {
-         GlStateManager.translate(0.0F, 0.0F, 0.0F);
-         GlStateManager.rotate(0.0F, 1.0F, 1.0F, 1.0F);
-         GlStateManager.scale(1.0F, 1.0F, 1.0F);
-      }
 
       if (Reflector.ForgeHooksClient_handleCameraTransforms.exists()) {
          bakedModel = (IBakedModel)Reflector.call(Reflector.ForgeHooksClient_handleCameraTransforms, bakedModel, transformType);
@@ -1116,9 +1136,14 @@ public class RenderItem implements IResourceManagerReloadListener {
          }
       }
 
-      CheatBreaker.getInstance()
-         .getEventBus()
-         .handleEvent(new EntityLivingBaseIBakedModelItemCameraTransformsTransformTypeItemStackStringEvent(itemStack, bakedModel, str, transformType, this.entityLivingBase));
+      EntityLivingBaseIBakedModelItemCameraTransformsTransformTypeItemStackStringEvent livingItemEvent = this.livingItemEvent;
+      livingItemEvent.itemStack = itemStack;
+      livingItemEvent.bakedModel = bakedModel;
+      livingItemEvent.text = str;
+      livingItemEvent.transformType = transformType;
+      livingItemEvent.entityLivingBase = this.entityLivingBase;
+      livingItemEvent.setFlag(false);
+      CheatBreaker.getInstance().getEventBus().handleEvent(livingItemEvent);
       this.render(itemStack, bakedModel, str, transformType);
       GlStateManager.cullFace(1029);
       GlStateManager.popMatrix();

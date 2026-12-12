@@ -63,8 +63,13 @@ public class Chunk {
    public int zPosition;
    public int[] heightMap;
 
+   // getBlockState is the hottest method in the game; avoid a virtual call and
+   // branch to the world's terrain type on every single block lookup.
+   private final boolean debugWorld;
+
    public Chunk(World worldIn, int x, int z) {
       this.worldObj = worldIn;
+      this.debugWorld = worldIn.getWorldType() == WorldType.DEBUG_WORLD;
       this.xPosition = x;
       this.zPosition = z;
       this.heightMap = new int[256];
@@ -391,7 +396,7 @@ public class Chunk {
    }
 
    public IBlockState getBlockState(final BlockPos pos) {
-      if (this.worldObj.getWorldType() == WorldType.DEBUG_WORLD) {
+      if (this.debugWorld) {
          IBlockState blockState = null;
          if (pos.getY() == 60) {
             blockState = Blocks.barrier.getDefaultState();

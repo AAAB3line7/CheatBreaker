@@ -420,18 +420,43 @@ public class GlStateManager {
    }
 
    public static void matrixMode(int mode) {
+      activeMatrixMode = mode;
       GL11.glMatrixMode(mode);
    }
 
+   // A token identifying the current modelview matrix: any operation gives it a
+   // fresh value, while push/pop restore the previous value exactly (the matrix
+   // really is restored). Cached GL state that depends on the matrix (fixed
+   // function light positions) can compare tokens instead of querying GL.
+   public static int activeMatrixMode = 5888;
+   public static long modelviewToken;
+   private static long modelviewTokenCounter;
+   private static final java.util.ArrayDeque<Long> modelviewTokenStack = new java.util.ArrayDeque<>();
+
+   private static void matrixChanged() {
+      if (activeMatrixMode == 5888) {
+         modelviewToken = ++modelviewTokenCounter;
+      }
+   }
+
    public static void loadIdentity() {
+      matrixChanged();
       GL11.glLoadIdentity();
    }
 
    public static void pushMatrix() {
+      if (activeMatrixMode == 5888) {
+         modelviewTokenStack.push(modelviewToken);
+      }
+
       GL11.glPushMatrix();
    }
 
    public static void popMatrix() {
+      if (activeMatrixMode == 5888) {
+         modelviewToken = modelviewTokenStack.isEmpty() ? ++modelviewTokenCounter : modelviewTokenStack.pop();
+      }
+
       GL11.glPopMatrix();
    }
 
@@ -440,30 +465,37 @@ public class GlStateManager {
    }
 
    public static void ortho(double left, double right, double bottom, double top, double zNear, double zFar) {
+      matrixChanged();
       GL11.glOrtho(left, right, bottom, top, zNear, zFar);
    }
 
    public static void rotate(float angle, float x, float y, float z) {
+      matrixChanged();
       GL11.glRotatef(angle, x, y, z);
    }
 
    public static void scale(float x, float y, float z) {
+      matrixChanged();
       GL11.glScalef(x, y, z);
    }
 
    public static void scale(double x, double y, double z) {
+      matrixChanged();
       GL11.glScaled(x, y, z);
    }
 
    public static void translate(float x, float y, float z) {
+      matrixChanged();
       GL11.glTranslatef(x, y, z);
    }
 
    public static void translate(double x, double y, double z) {
+      matrixChanged();
       GL11.glTranslated(x, y, z);
    }
 
    public static void multMatrix(FloatBuffer matrix) {
+      matrixChanged();
       GL11.glMultMatrix(matrix);
    }
 

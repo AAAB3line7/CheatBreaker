@@ -17,12 +17,54 @@ public class RenderHelper {
       GlStateManager.disableColorMaterial();
    }
 
+   // The light parameters are transformed by the modelview at glLight time.
+   // Re-upload them only when the matrix changed in a way that matters for a
+   // directional light (rotation/scale), never while a display list is being
+   // compiled (the commands would be baked into the list).
+   private static long lightModelviewToken = Long.MIN_VALUE;
+   private static boolean lightingScope;
+   private static boolean lightingScopeSet;
+   private static long lightingScopeToken;
+
+   /**
+    * Starts a scope in which the light parameters are uploaded at most once.
+    * Used around the block entity render loop, where the matrix only differs by
+    * translations (which do not affect a directional light), so every repeated
+    * upload would set exactly the same state.
+    */
+   public static void beginLightingScope() {
+      lightingScope = true;
+      lightingScopeSet = false;
+   }
+
+   public static void endLightingScope() {
+      lightingScope = false;
+      lightModelviewToken = Long.MIN_VALUE;
+   }
+
    public static void enableStandardItemLighting() {
       GlStateManager.enableLighting();
       GlStateManager.enableLight(0);
       GlStateManager.enableLight(1);
       GlStateManager.enableColorMaterial();
       GlStateManager.colorMaterial(1032, 5634);
+      GlStateManager.shadeModel(7424);
+      if (!GlStateManager.creatingDisplayList) {
+         if (lightingScope) {
+            // The token is restored exactly by popMatrix, so balanced model
+            // transforms do not force a re-upload; anything unbalanced does.
+            if (lightingScopeSet && lightingScopeToken == GlStateManager.modelviewToken) {
+               return;
+            }
+
+            lightingScopeSet = true;
+            lightingScopeToken = GlStateManager.modelviewToken;
+         } else if (lightModelviewToken == GlStateManager.modelviewToken) {
+            return;
+         }
+      }
+
+      lightModelviewToken = GlStateManager.modelviewToken;
       float f = 0.4F;
       float f2 = 0.6F;
       float f3 = 0.0F;
@@ -34,7 +76,6 @@ public class RenderHelper {
       GL11.glLight(16385, 4609, setColorBuffer(f2, f2, f2, 1.0F));
       GL11.glLight(16385, 4608, setColorBuffer(0.0F, 0.0F, 0.0F, 1.0F));
       GL11.glLight(16385, 4610, setColorBuffer(f3, f3, f3, 1.0F));
-      GlStateManager.shadeModel(7424);
       GL11.glLightModel(2899, setColorBuffer(f, f, f, 1.0F));
    }
 

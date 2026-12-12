@@ -15,6 +15,9 @@ import net.minecraft.util.Vec3;
 
 public class RenderFish extends Render<EntityFishHook> {
    public static ResourceLocation FISH_PARTICLES = new ResourceLocation("textures/particle/particles.png");
+   // Reused per render call (synchronous dispatch, not retained by handlers).
+   private final IntEvent3 lineColorEvent = new IntEvent3(0);
+   private static final SimpleEvent31 FISH_EVENT = new SimpleEvent31();
 
    public RenderFish(RenderManager renderManagerIn) {
       super(renderManagerIn);
@@ -88,7 +91,9 @@ public class RenderFish extends Render<EntityFishHook> {
          worldRenderer.begin(3, DefaultVertexFormats.POSITION_COLOR);
          byte b2 = 16;
          int n = -16777216;
-         IntEvent3 intEvent3 = new IntEvent3(n);
+         IntEvent3 intEvent3 = this.lineColorEvent;
+         intEvent3.intValue = n;
+         intEvent3.setFlag(false);
          CheatBreaker.getInstance().getEventBus().handleEvent(intEvent3);
          n = intEvent3.getIntValue();
 
@@ -100,7 +105,9 @@ public class RenderFish extends Render<EntityFishHook> {
          }
 
          instance.draw();
-         CheatBreaker.getInstance().getEventBus().handleEvent(new SimpleEvent31());
+         SimpleEvent31 fishEvent = FISH_EVENT;
+         fishEvent.setFlag(false);
+         CheatBreaker.getInstance().getEventBus().handleEvent(fishEvent);
          GlStateManager.enableLighting();
          GlStateManager.enableTexture2D();
          super.doRender(entity, x, y, z, entityYaw, partialTicks);

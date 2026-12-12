@@ -26,6 +26,14 @@ import net.minecraft.util.ResourceLocation;
 
 public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer> {
    public boolean smallArms;
+   // Reused per-render event objects: the event bus dispatches synchronously and
+   // handlers do not keep the instances, so allocating one per player per frame
+   // only creates garbage.
+   private final SimpleEvent11 renderEvent = new SimpleEvent11(null, this, 0.0F);
+   private final SimpleEvent30 postRenderEvent = new SimpleEvent30(null, this, 0.0F);
+   private final EntityLivingBaseDoubleEvent2 labelEvent2 = new EntityLivingBaseDoubleEvent2(null, 0.0, 0.0, 0.0, 0.0);
+   private final EntityLivingBaseDoubleEvent3 labelEvent3 = new EntityLivingBaseDoubleEvent3(null, 0.0, 0.0, 0.0, 0.0);
+   private final EntityLivingBaseDoubleEvent4 labelEvent4 = new EntityLivingBaseDoubleEvent4(null, 0.0, 0.0, 0.0, 0.0);
 
    public RenderPlayer(RenderManager renderManager) {
       this(renderManager, false);
@@ -53,7 +61,14 @@ public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer> {
             d = y - 0.125;
          }
 
-         SimpleEvent11 simpleEvent11 = new SimpleEvent11(entity, this, partialTicks, x, d, z);
+         SimpleEvent11 simpleEvent11 = this.renderEvent;
+         simpleEvent11.entityPlayer = entity;
+         simpleEvent11.renderPlayer = this;
+         simpleEvent11.floatValue = partialTicks;
+         simpleEvent11.doubleValue1 = x;
+         simpleEvent11.doubleValue2 = d;
+         simpleEvent11.doubleValue3 = z;
+         simpleEvent11.setFlag(false);
          CheatBreaker.getInstance().getEventBus().handleEvent(simpleEvent11);
          if (simpleEvent11.isFlag()) {
             return;
@@ -64,7 +79,15 @@ public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer> {
          GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
          super.doRender(entity, x, d, z, entityYaw, partialTicks);
          GlStateManager.disableBlend();
-         CheatBreaker.getInstance().getEventBus().handleEvent(new SimpleEvent30(entity, this, partialTicks, x, d, z));
+         SimpleEvent30 simpleEvent30 = this.postRenderEvent;
+         simpleEvent30.entityPlayer = entity;
+         simpleEvent30.renderPlayer = this;
+         simpleEvent30.floatValue = partialTicks;
+         simpleEvent30.doubleValue1 = x;
+         simpleEvent30.doubleValue2 = d;
+         simpleEvent30.doubleValue3 = z;
+         simpleEvent30.setFlag(false);
+         CheatBreaker.getInstance().getEventBus().handleEvent(simpleEvent30);
       }
    }
 
@@ -117,7 +140,13 @@ public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer> {
    }
 
    public void renderOffsetLivingLabel(AbstractClientPlayer entityIn, double x, double y, double z, String str, float f, double d) {
-      EntityLivingBaseDoubleEvent2 entityLivingBaseDoubleEvent2 = new EntityLivingBaseDoubleEvent2(entityIn, x, y, z, f);
+      EntityLivingBaseDoubleEvent2 entityLivingBaseDoubleEvent2 = this.labelEvent2;
+      entityLivingBaseDoubleEvent2.entityLivingBase = entityIn;
+      entityLivingBaseDoubleEvent2.x = x;
+      entityLivingBaseDoubleEvent2.y = y;
+      entityLivingBaseDoubleEvent2.z = z;
+      entityLivingBaseDoubleEvent2.doubleValue4 = f;
+      entityLivingBaseDoubleEvent2.setFlag(false);
       CheatBreaker.getInstance().getEventBus().handleEvent(entityLivingBaseDoubleEvent2);
       if (!entityLivingBaseDoubleEvent2.isFlag()) {
          if (entityLivingBaseDoubleEvent2.getY() != y) {
@@ -134,7 +163,13 @@ public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer> {
             }
          }
 
-         EntityLivingBaseDoubleEvent3 entityLivingBaseDoubleEvent3 = new EntityLivingBaseDoubleEvent3(entityIn, x, y, z, f);
+         EntityLivingBaseDoubleEvent3 entityLivingBaseDoubleEvent3 = this.labelEvent3;
+         entityLivingBaseDoubleEvent3.entityLivingBase = entityIn;
+         entityLivingBaseDoubleEvent3.x = x;
+         entityLivingBaseDoubleEvent3.y = y;
+         entityLivingBaseDoubleEvent3.z = z;
+         entityLivingBaseDoubleEvent3.doubleValue4 = f;
+         entityLivingBaseDoubleEvent3.setFlag(false);
          CheatBreaker.getInstance().getEventBus().handleEvent(entityLivingBaseDoubleEvent3);
          if (!entityLivingBaseDoubleEvent3.isFlag()) {
             if (entityLivingBaseDoubleEvent3.getY() != y) {
@@ -142,7 +177,13 @@ public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer> {
             }
 
             super.renderOffsetLivingLabel(entityIn, x, y, z, str, f, d);
-            EntityLivingBaseDoubleEvent4 entityLivingBaseDoubleEvent4 = new EntityLivingBaseDoubleEvent4(entityIn, x, y, z, f);
+            EntityLivingBaseDoubleEvent4 entityLivingBaseDoubleEvent4 = this.labelEvent4;
+            entityLivingBaseDoubleEvent4.entityLivingBase = entityIn;
+            entityLivingBaseDoubleEvent4.x = x;
+            entityLivingBaseDoubleEvent4.y = y;
+            entityLivingBaseDoubleEvent4.z = z;
+            entityLivingBaseDoubleEvent4.doubleValue4 = f;
+            entityLivingBaseDoubleEvent4.setFlag(false);
             CheatBreaker.getInstance().getEventBus().handleEvent(entityLivingBaseDoubleEvent4);
             if (!entityLivingBaseDoubleEvent4.isFlag()) {
                if (entityLivingBaseDoubleEvent4.getY() != y) {

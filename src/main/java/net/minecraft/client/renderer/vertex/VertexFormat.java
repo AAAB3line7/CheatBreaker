@@ -13,6 +13,22 @@ public class VertexFormat {
    public int colorElementOffset = -1;
    public List<Integer> uvOffsetsById = Lists.newArrayList();
    public int normalElementOffset = -1;
+   // Array mirrors of elements/offsets: getElement/getOffset are called several
+   // times per written vertex (chunk meshing writes millions per second), and
+   // the list indirection showed up in the vertex hot path.
+   private VertexFormatElement[] elementCache;
+   private int[] offsetCache;
+
+   private void ensureCache() {
+      if (this.elementCache == null || this.elementCache.length != this.elements.size()) {
+         this.elementCache = this.elements.toArray(new VertexFormatElement[0]);
+         int size = this.offsets.size();
+         this.offsetCache = new int[size];
+         for (int i = 0; i < size; i++) {
+            this.offsetCache[i] = this.offsets.get(i);
+         }
+      }
+   }
 
    public VertexFormat(VertexFormat vertexFormatIn) {
       this();
@@ -28,6 +44,8 @@ public class VertexFormat {
    }
 
    public void clear() {
+      this.elementCache = null;
+      this.offsetCache = null;
       this.elements.clear();
       this.offsets.clear();
       this.colorElementOffset = -1;
@@ -37,6 +55,8 @@ public class VertexFormat {
    }
 
    public VertexFormat addElement(VertexFormatElement element) {
+      this.elementCache = null;
+      this.offsetCache = null;
       if (element.isPositionElement() && this.hasPosition()) {
          LOGGER.warn("VertexFormat error: Trying to add a position VertexFormatElement when one already exists, ignoring.");
          return this;
@@ -127,11 +147,19 @@ public class VertexFormat {
    }
 
    public VertexFormatElement getElement(int index) {
-      return this.elements.get(index);
+      this.ensureCache();
+      return this.elementCache[index];
    }
 
    public int getOffset(int n) {
-      return this.offsets.get(n);
+      this.ensureCache();
+      return this.offsetCache[n];
+   }
+
+   /** Cached offsets array (valid until the format is mutated). */
+   public int[] getOffsetArray() {
+      this.ensureCache();
+      return this.offsetCache;
    }
 
    @Override

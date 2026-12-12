@@ -104,7 +104,7 @@ public abstract class SlotList {
          GlStateManager.enableBlend();
          GlStateManager.pushMatrix();
          GL11.glEnable(3089);
-         ScaledResolution scaledResolution = new ScaledResolution(this.mc);
+         ScaledResolution scaledResolution = ScaledResolution.get(this.mc);
          RenderUtils.scissor(this.left, this.top + 1, this.intValue3, this.bottom, scaledResolution);
          this.drawSlot(i, n5, n8, n9, n, n2, this.left <= n && n < n5 && n8 - 2 <= n2 && n2 < n10);
          GL11.glDisable(3089);

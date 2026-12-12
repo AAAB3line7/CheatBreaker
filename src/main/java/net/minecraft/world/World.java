@@ -590,19 +590,24 @@ public abstract class World implements IBlockAccess {
          return type.defaultLightValue;
       }
 
-      if (!this.isBlockLoaded(pos)) {
+      // Merged isBlockLoaded + getChunkFromBlockCoords: both resolved the same chunk.
+      int chunkX = pos.getX() >> 4;
+      int chunkZ = pos.getZ() >> 4;
+      if (!this.chunkProvider.chunkExists(chunkX, chunkZ)) {
          return type.defaultLightValue;
       }
 
-      Chunk chunkFromBlockCoords = this.getChunkFromBlockCoords(pos);
-      return chunkFromBlockCoords.getLightFor(type, pos);
+      return this.chunkProvider.provideChunk(chunkX, chunkZ).getLightFor(type, pos);
    }
 
    public void setLightFor(EnumSkyBlock type, BlockPos pos, int lightValue) {
-      if (this.isValid(pos) && this.isBlockLoaded(pos)) {
-         Chunk chunkFromBlockCoords = this.getChunkFromBlockCoords(pos);
-         chunkFromBlockCoords.setLightFor(type, pos, lightValue);
-         this.notifyLightSet(pos);
+      if (this.isValid(pos)) {
+         int chunkX = pos.getX() >> 4;
+         int chunkZ = pos.getZ() >> 4;
+         if (this.chunkProvider.chunkExists(chunkX, chunkZ)) {
+            this.chunkProvider.provideChunk(chunkX, chunkZ).setLightFor(type, pos, lightValue);
+            this.notifyLightSet(pos);
+         }
       }
    }
 

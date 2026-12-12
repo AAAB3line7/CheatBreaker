@@ -208,7 +208,6 @@ public class RenderUtils {
       float f3 = (n >> 8 & 0xFF) / 255.0F;
       float f4 = (n & 0xFF) / 255.0F;
 
-      GL11.glScaled(0.5, 0.5, 0.5);
       d *= 2.0;
       d2 *= 2.0;
       d3 *= 2.0;
@@ -216,37 +215,41 @@ public class RenderUtils {
       GlStateManager.enableBlend();
       GlStateManager.disableTexture2D();
       GlStateManager.color(f2, f3, f4, f);
-      GL11.glEnable(2848);
-      GL11.glBegin(9);
+      Tessellator instance = Tessellator.getInstance();
+      WorldRenderer worldRenderer = instance.getWorldRenderer();
+      worldRenderer.begin(6, DefaultVertexFormats.POSITION);
 
       for (int i = 0; i <= 90; i += 3) {
-         GL11.glVertex2d(
-            d + d5 + FastTrig.sin(i * Math.PI / 180.0) * (d5 * -1.0), d2 + d5 + FastTrig.cos(i * Math.PI / 180.0) * (d5 * -1.0)
-         );
+         worldRenderer
+            .pos(
+               (d + d5 + FastTrig.sin(i * Math.PI / 180.0) * (d5 * -1.0)) * 0.5, (d2 + d5 + FastTrig.cos(i * Math.PI / 180.0) * (d5 * -1.0)) * 0.5, 0.0
+            )
+            .endVertex();
       }
 
       for (int i = 90; i <= 180; i += 3) {
-         GL11.glVertex2d(
-            d + d5 + FastTrig.sin(i * Math.PI / 180.0) * (d5 * -1.0), d4 - d5 + FastTrig.cos(i * Math.PI / 180.0) * (d5 * -1.0)
-         );
+         worldRenderer
+            .pos(
+               (d + d5 + FastTrig.sin(i * Math.PI / 180.0) * (d5 * -1.0)) * 0.5, (d4 - d5 + FastTrig.cos(i * Math.PI / 180.0) * (d5 * -1.0)) * 0.5, 0.0
+            )
+            .endVertex();
       }
 
       for (int i = 0; i <= 90; i += 3) {
-         GL11.glVertex2d(d3 - d5 + FastTrig.sin(i * Math.PI / 180.0) * d5, d4 - d5 + FastTrig.cos(i * Math.PI / 180.0) * d5);
+         worldRenderer
+            .pos((d3 - d5 + FastTrig.sin(i * Math.PI / 180.0) * d5) * 0.5, (d4 - d5 + FastTrig.cos(i * Math.PI / 180.0) * d5) * 0.5, 0.0)
+            .endVertex();
       }
 
       for (int i = 90; i <= 180; i += 3) {
-         GL11.glVertex2d(d3 - d5 + FastTrig.sin(i * Math.PI / 180.0) * d5, d2 + d5 + FastTrig.cos(i * Math.PI / 180.0) * d5);
+         worldRenderer
+            .pos((d3 - d5 + FastTrig.sin(i * Math.PI / 180.0) * d5) * 0.5, (d2 + d5 + FastTrig.cos(i * Math.PI / 180.0) * d5) * 0.5, 0.0)
+            .endVertex();
       }
 
-      GL11.glEnd();
+      instance.draw();
       GlStateManager.enableTexture2D();
       GlStateManager.disableBlend();
-      GL11.glDisable(2848);
-      GlStateManager.disableBlend();
-      GlStateManager.enableTexture2D();
-      GL11.glScaled(2.0, 2.0, 2.0);
-
    }
 
    public static void beginColorDraw(int n) {
@@ -333,8 +336,6 @@ public class RenderUtils {
    }
 
    public static void drawRoundedRectFilled(float f, float f2, float f3, float f4, float f5, int n) {
-
-      GL11.glScalef(0.5F, 0.5F, 0.5F);
       f = (float)(f * 2.0);
       f2 = (float)(f2 * 2.0);
       f3 = (float)(f3 * 2.0);
@@ -342,35 +343,39 @@ public class RenderUtils {
       GlStateManager.enableBlend();
       GlStateManager.disableTexture2D();
       applyColor(n);
-      // GL_TRIANGLE_FAN: the vertex ring is a convex polygon in perimeter order,
-      // and GL_POLYGON has to be tessellated by the GLES wrapper on every draw.
-      GL11.glBegin(6);
+      // Tessellated triangle fan instead of immediate mode: each glVertex2d was
+      // a JNI call through the GLES wrapper, now the whole outline is one draw.
+      Tessellator instance = Tessellator.getInstance();
+      WorldRenderer worldRenderer = instance.getWorldRenderer();
+      worldRenderer.begin(6, DefaultVertexFormats.POSITION);
 
       for (int i = 0; i <= 90; i += 3) {
-         GL11.glVertex2d(f + f5 + FastTrig.sin(i * Math.PI / 180.0) * f5 * -1.0, f2 + f5 + FastTrig.cos(i * Math.PI / 180.0) * f5 * -1.0);
+         worldRenderer
+            .pos((f + f5 + FastTrig.sin(i * Math.PI / 180.0) * f5 * -1.0) * 0.5, (f2 + f5 + FastTrig.cos(i * Math.PI / 180.0) * f5 * -1.0) * 0.5, 0.0)
+            .endVertex();
       }
 
       for (int i = 90; i <= 180; i += 3) {
-         GL11.glVertex2d(f + f5 + FastTrig.sin(i * Math.PI / 180.0) * f5 * -1.0, f4 - f5 + FastTrig.cos(i * Math.PI / 180.0) * f5 * -1.0);
+         worldRenderer
+            .pos((f + f5 + FastTrig.sin(i * Math.PI / 180.0) * f5 * -1.0) * 0.5, (f4 - f5 + FastTrig.cos(i * Math.PI / 180.0) * f5 * -1.0) * 0.5, 0.0)
+            .endVertex();
       }
 
       for (int i = 0; i <= 90; i += 3) {
-         GL11.glVertex2d(f3 - f5 + FastTrig.sin(i * Math.PI / 180.0) * f5, f4 - f5 + FastTrig.cos(i * Math.PI / 180.0) * f5);
+         worldRenderer
+            .pos((f3 - f5 + FastTrig.sin(i * Math.PI / 180.0) * f5) * 0.5, (f4 - f5 + FastTrig.cos(i * Math.PI / 180.0) * f5) * 0.5, 0.0)
+            .endVertex();
       }
 
       for (int i = 90; i <= 180; i += 3) {
-         GL11.glVertex2d(f3 - f5 + FastTrig.sin(i * Math.PI / 180.0) * f5, f2 + f5 + FastTrig.cos(i * Math.PI / 180.0) * f5);
+         worldRenderer
+            .pos((f3 - f5 + FastTrig.sin(i * Math.PI / 180.0) * f5) * 0.5, (f2 + f5 + FastTrig.cos(i * Math.PI / 180.0) * f5) * 0.5, 0.0)
+            .endVertex();
       }
 
-      GL11.glEnd();
+      instance.draw();
       GlStateManager.enableTexture2D();
       GlStateManager.disableBlend();
-      GL11.glDisable(2848);
-      GlStateManager.disableBlend();
-      GL11.glDisable(2848);
-      GL11.glScalef(2.0F, 2.0F, 2.0F);
-      GlStateManager.enableBlend();
-
       applyColor(n);
    }
 

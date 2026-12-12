@@ -721,6 +721,9 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
          this.theWorld.theProfiler.endStartSection("blockentities");
          RenderHelper.enableStandardItemLighting();
+         // Every block entity re-enables standard lighting under a matrix that
+         // only differs by translations; upload the light parameters once.
+         RenderHelper.beginLightingScope();
          if (Reflector.ForgeTileEntity_hasFastRenderer.exists()) {
             TileEntityRendererDispatcher.instance.preDrawBatch();
          }
@@ -768,6 +771,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
             }
          }
 
+         RenderHelper.endLightingScope();
          if (Reflector.ForgeTileEntity_hasFastRenderer.exists()) {
             TileEntityRendererDispatcher.instance.drawBatch(n);
          }

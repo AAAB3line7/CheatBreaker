@@ -719,7 +719,17 @@ public class OpenGlHelper {
       }
    }
 
+   // The GL client active texture unit only changes through this method, so the
+   // redundant calls (every UV element switches to its unit and back) can be
+   // skipped by tracking the current value.
+   private static int clientActiveTexture = defaultTexUnit;
+
    public static void setClientActiveTexture(int texture) {
+      if (texture == clientActiveTexture) {
+         return;
+      }
+
+      clientActiveTexture = texture;
       if (arbMultitexture) {
          ARBMultitexture.glClientActiveTextureARB(texture);
       } else {

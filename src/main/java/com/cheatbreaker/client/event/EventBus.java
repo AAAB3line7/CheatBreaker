@@ -29,13 +29,13 @@ public class EventBus {
                 handlers = this.handlerCache.computeIfAbsent(event.getClass(), this::collectHandlers);
             }
 
-            // Enhanced for: same snapshot semantics as forEach (a handler may
-            // unregister during dispatch) without allocating a capturing lambda on
-            // every dispatch, and this runs dozens of times per frame.
-            // Most event types have no subscribers; skip the iterator allocation.
+            // Indexed loop: same snapshot semantics as forEach (a handler may
+            // unregister during dispatch) without allocating an iterator or a
+            // capturing lambda on every dispatch, and this runs dozens of times
+            // per frame. Most event types have no subscribers; skip entirely.
             if (!handlers.isEmpty()) {
-                for (Consumer consumer : handlers) {
-                    consumer.accept(event);
+                for (int i = 0; i < handlers.size(); i++) {
+                    handlers.get(i).accept(event);
                 }
             }
         }
@@ -60,5 +60,43 @@ public class EventBus {
             this.handlerCache.clear();
         }
         return added;
+    }
+
+    /**
+     * Registers a whole handler map with a single cache invalidation. Mods
+     * register ~10 handlers when enabled; doing that one by one cleared the
+     * global dispatch cache once per handler.
+     */
+    public void checkClassAll(java.util.Map<Class<? extends Event>, Consumer> handlers) {
+        if (handlers == null || handlers.isEmpty()) {
+            return;
+        }
+
+        for (java.util.Map.Entry<Class<? extends Event>, Consumer> entry : handlers.entrySet()) {
+            this.classValueToCopyOnWriteArrayListMap
+                .computeIfAbsent(entry.getKey(), clazz -> new CopyOnWriteArrayList())
+                .add(entry.getValue());
+        }
+
+        this.handlerCache.clear();
+    }
+
+    /** Removes a whole handler map with a single cache invalidation. */
+    public void removeClassAll(java.util.Map<Class<? extends Event>, Consumer> handlers) {
+        if (handlers == null || handlers.isEmpty()) {
+            return;
+        }
+
+        boolean removed = false;
+        for (java.util.Map.Entry<Class<? extends Event>, Consumer> entry : handlers.entrySet()) {
+            CopyOnWriteArrayList<Consumer> list = this.classValueToCopyOnWriteArrayListMap.get(entry.getKey());
+            if (list != null && list.remove(entry.getValue())) {
+                removed = true;
+            }
+        }
+
+        if (removed) {
+            this.handlerCache.clear();
+        }
     }
 }

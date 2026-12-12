@@ -114,7 +114,7 @@ extends Gui {
         float f;
         float f2;
         boolean bl;
-        ScaledResolution scaledResolution = new ScaledResolution(this.mc);
+        ScaledResolution scaledResolution = ScaledResolution.get(this.mc);
         int n3 = scaledResolution.getScaledWidth();
         int n4 = scaledResolution.getScaledHeight();
         this.mc.entityRenderer.setupOverlayRendering();
@@ -298,8 +298,11 @@ extends Gui {
             int n3 = sr.getScaledHeight();
             GL11.glPushMatrix();
             GL11.glScalef((float)this.floatValue2, (float)this.floatValue2, (float)this.floatValue2);
+            Gui.batchTexturedModalRect = true;
             this.drawTexturedModalRect((float)(n2 / 2) / this.floatValue2 - 91.0f, (float)n3 / this.floatValue2 - 22.0f, 0, 0, 182, 22);
             this.drawTexturedModalRect((float)(n2 / 2) / this.floatValue2 - 91.0f - 1.0f + (float)(entityPlayer.inventory.currentItem * 20), (float)n3 / this.floatValue2 - 22.0f - 1.0f, 0, 22, 24, 22);
+            Gui.flushTexturedModalRectBatch();
+            Gui.batchTexturedModalRect = false;
             GL11.glPopMatrix();
             zLevel = f;
             GlStateManager.enableRescaleNormal();
@@ -329,10 +332,14 @@ extends Gui {
         int n = 182;
         int n2 = (int)(f * (float)(n + 1));
         int n3 = (int)((float)scaledRes.getScaledHeight() / this.floatValue2) - 32 + 3;
+        Gui.batchTexturedModalRect = true;
         this.drawTexturedModalRect(x, n3, 0, 84, n, 5);
         if (n2 > 0) {
             this.drawTexturedModalRect(x, n3, 0, 89, n2, 5);
         }
+
+        Gui.flushTexturedModalRectBatch();
+        Gui.batchTexturedModalRect = false;
         this.mc.mcProfiler.endSection();
         GlStateManager.popMatrix();
     }
@@ -347,10 +354,14 @@ extends Gui {
             n2 = 182;
             int n4 = (int)(this.mc.thePlayer.experience * (float)(n2 + 1));
             n = (int)((float)scaledRes.getScaledHeight() / this.floatValue2) - 32 + 3;
+            Gui.batchTexturedModalRect = true;
             this.drawTexturedModalRect(x, n, 0, 64, n2, 5);
             if (n4 > 0) {
                 this.drawTexturedModalRect(x, n, 0, 69, n4, 5);
             }
+
+            Gui.flushTexturedModalRectBatch();
+            Gui.batchTexturedModalRect = false;
         }
         this.mc.mcProfiler.endSection();
         if (this.mc.thePlayer.experienceLevel > 0) {

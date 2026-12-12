@@ -64,7 +64,8 @@ public class NickHiderMod extends AbstractMod {
       if (this.getBooleanValue()) {
          String username = Minecraft.getMinecraft().getSession().getUsername();
          String str2 = this.customNameString.getStringValue().equals(username) ? "You" : this.customNameString.getStringValue();
-         str = str.replaceAll(Pattern.quote(username), Matcher.quoteReplacement(str2));
+         // Literal replace: replaceAll compiled the quoted pattern on every string.
+         str = str.replace(username, str2);
       }
 
       return str;

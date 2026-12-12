@@ -185,7 +185,9 @@ public class ShaderManager {
 
             if (n != -1) {
                GlStateManager.bindTexture(n);
-               OpenGlHelper.glUniform1i(OpenGlHelper.glGetUniformLocation(this.program, this.samplerNames.get(i)), i);
+               // The location was already resolved in setupUniforms; querying it
+               // per sampler per frame is a driver-side string lookup.
+               OpenGlHelper.glUniform1i(this.shaderSamplerLocations.get(i), i);
             }
          }
       }

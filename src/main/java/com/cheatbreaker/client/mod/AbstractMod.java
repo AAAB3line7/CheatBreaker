@@ -177,9 +177,7 @@ public abstract class AbstractMod {
    }
 
    public void onEnable() {
-      for (Entry entry : this.eventHandlers.entrySet()) {
-         this.cheatBreaker.getEventBus().checkClass2((Class)entry.getKey(), (Consumer)entry.getValue());
-      }
+      this.cheatBreaker.getEventBus().checkClassAll(this.eventHandlers);
    }
 
    public void applyHudTransform(ScaledResolution scaledResolution, float f, float f2) {
@@ -480,9 +478,7 @@ public abstract class AbstractMod {
    }
 
    public void onDisable() {
-      for (Entry entry : this.eventHandlers.entrySet()) {
-         this.cheatBreaker.getEventBus().checkClass((Class)entry.getKey(), (Consumer)entry.getValue());
-      }
+      this.cheatBreaker.getEventBus().removeClassAll(this.eventHandlers);
    }
 
    public List<String> getAliases() {

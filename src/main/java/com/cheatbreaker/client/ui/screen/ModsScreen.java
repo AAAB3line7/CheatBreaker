@@ -38,6 +38,12 @@ public class ModsScreen extends GuiScreen {
    public List<HudEditorState> undoStack;
    public ResourceLocation cog64Png = new ResourceLocation("client/icons/cog-64.png");
    public ResourceLocation delete64Png = new ResourceLocation("client/icons/delete-64.png");
+   public ResourceLocation logoWhitePng = new ResourceLocation("client/logo_white.png");
+   // drawBackdrop runs every frame; the client name split/uppercase and the
+   // logo ResourceLocation used to be rebuilt on each call.
+   private String cachedClientName;
+   private String cachedClientNamePrefix;
+   private String cachedClientNameSuffix;
    public float dragStartY;
    public List<HudPlacement> selectedMods = new ArrayList<>();
    public List<Panel> panels = new ArrayList<>();
@@ -519,7 +525,7 @@ public class ModsScreen extends GuiScreen {
 
    @Override
    public void mouseReleased(int n, int n2, int n3) {
-      ScaledResolution scaledResolution = new ScaledResolution(this.mc);
+      ScaledResolution scaledResolution = ScaledResolution.get(this.mc);
       if (this.dragHandle != null && n3 == 0) {
          this.moveModToAnchor(this.dragHandle.abstractHudMod, this.dragHandle.anchorPoint, n, n2, scaledResolution);
          this.dragHandle = null;
@@ -602,30 +608,38 @@ public class ModsScreen extends GuiScreen {
          GL11.glTranslatef(f4, 0.0F, 0.0F);
       }
 
-      RenderUtils.drawTexture(new ResourceLocation("client/logo_white.png"), n / 2 - 14.0F, n2 / 2 - 47.0F - 22.0F * this.intValue4, 28.0F, 15.0F);
+      RenderUtils.drawTexture(this.logoWhitePng, n / 2 - 14.0F, n2 / 2 - 47.0F - 22.0F * this.intValue4, 28.0F, 15.0F);
       float f5 = flag ? 1.0F : 0.0F;
       String clientName = CheatBreaker.clientName;
-      String[] split = clientName.split("(?<=.)(?=\\p{Lu})");
+      if (!clientName.equals(this.cachedClientName)) {
+         this.cachedClientName = clientName;
+         String[] split = clientName.split("(?<=.)(?=\\p{Lu})");
+         this.cachedClientNamePrefix = split[0].toUpperCase();
+         this.cachedClientNameSuffix = split.length > 1 ? split[1].toUpperCase() : "";
+      }
+
+      String str = this.cachedClientNamePrefix;
+      String str2 = this.cachedClientNameSuffix;
       if (this.showBackground) {
          if (f2 > f5) {
             CheatBreaker.getInstance()
                .getFontManager()
                .playBold18
-               .drawString("| " + split[0].toUpperCase(), n / 2.0F + 18.0F, n2 / 2 - 45.0F - 22.0F * this.intValue4, n3);
+               .drawString("| " + str, n / 2.0F + 18.0F, n2 / 2 - 45.0F - 22.0F * this.intValue4, n3);
             CheatBreaker.getInstance()
                .getFontManager()
                .playRegular18
-               .drawString(split[1].toUpperCase(), n / 2.0F + 53.0F, n2 / 2 - 45.0F - 22.0F * this.intValue4, n3);
+               .drawString(str2, n / 2.0F + 53.0F, n2 / 2 - 45.0F - 22.0F * this.intValue4, n3);
          }
       } else {
          CheatBreaker.getInstance()
             .getFontManager()
             .playBold18
-            .drawString("| " + split[0].toUpperCase(), n / 2.0F + 18.0F, n2 / 2 - 45.0F - 22.0F * this.intValue4, n3);
+            .drawString("| " + str, n / 2.0F + 18.0F, n2 / 2 - 45.0F - 22.0F * this.intValue4, n3);
          CheatBreaker.getInstance()
             .getFontManager()
             .playRegular18
-            .drawString(split[1].toUpperCase(), n / 2.0F + 53.0F, n2 / 2 - 45.0F - 22.0F * this.intValue4, n3);
+            .drawString(str2, n / 2.0F + 53.0F, n2 / 2 - 45.0F - 22.0F * this.intValue4, n3);
       }
 
       GlStateManager.popMatrix();
@@ -747,7 +761,7 @@ public class ModsScreen extends GuiScreen {
    public void drawScreen(int n, int n2, float f) {
       super.drawScreen(n, n2, f);
       this.run();
-      ScaledResolution scaledResolution = new ScaledResolution(this.mc);
+      ScaledResolution scaledResolution = ScaledResolution.get(this.mc);
       Theme theme = CheatBreaker.getInstance().getConfigManager().theme;
       float f2 = 1.0F / CheatBreaker.getInstance().getUiManager().getFloatValue();
       if (abstractMod != null) {
@@ -1015,7 +1029,7 @@ public class ModsScreen extends GuiScreen {
 
    @Override
    public void mouseClicked(int n, int n2, int n3) {
-      ScaledResolution scaledResolution = new ScaledResolution(this.mc);
+      ScaledResolution scaledResolution = ScaledResolution.get(this.mc);
       if (!this.settingsPanel.search.isMouseOverScaled(n, n2) && this.settingsPanel.search.isFocused()) {
          this.settingsPanel.search.setFocused(false);
       }

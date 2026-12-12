@@ -52,6 +52,13 @@ public class PathEntity {
       return new Vec3(d, yCoord, d2);
    }
 
+   /** Allocation-free variant: writes x/y/z into out[0..2]. */
+   public void getVectorFromIndex(Entity entityIn, int index, double[] out) {
+      out[0] = this.points[index].xCoord + (int)(entityIn.width + 1.0F) * 0.5;
+      out[1] = this.points[index].yCoord;
+      out[2] = this.points[index].zCoord + (int)(entityIn.width + 1.0F) * 0.5;
+   }
+
    public Vec3 getPosition(Entity entityIn) {
       return this.getVectorFromIndex(entityIn, this.currentPathIndex);
    }

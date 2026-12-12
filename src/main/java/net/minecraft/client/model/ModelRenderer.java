@@ -129,10 +129,17 @@ public class ModelRenderer {
          }
 
          boolean flag = this.scaleX != 1.0F || this.scaleY != 1.0F || this.scaleZ != 1.0F;
-         GlStateManager.translate(this.offsetX, this.offsetY, this.offsetZ);
+         // A zero translate still costs a driver call and a matrix multiply.
+         boolean offset = this.offsetX != 0.0F || this.offsetY != 0.0F || this.offsetZ != 0.0F;
+         if (offset) {
+            GlStateManager.translate(this.offsetX, this.offsetY, this.offsetZ);
+         }
+
          if (this.rotateAngleX != 0.0F || this.rotateAngleY != 0.0F || this.rotateAngleZ != 0.0F) {
             GlStateManager.pushMatrix();
-            GlStateManager.translate(this.rotationPointX * f, this.rotationPointY * f, this.rotationPointZ * f);
+            if (this.rotationPointX != 0.0F || this.rotationPointY != 0.0F || this.rotationPointZ != 0.0F) {
+               GlStateManager.translate(this.rotationPointX * f, this.rotationPointY * f, this.rotationPointZ * f);
+            }
             if (this.rotateAngleZ != 0.0F) {
                GlStateManager.rotate(this.rotateAngleZ * (180.0F / (float)Math.PI), 0.0F, 0.0F, 1.0F);
             }
@@ -192,7 +199,10 @@ public class ModelRenderer {
             GlStateManager.translate(-this.rotationPointX * f, -this.rotationPointY * f, -this.rotationPointZ * f);
          }
 
-         GlStateManager.translate(-this.offsetX, -this.offsetY, -this.offsetZ);
+         if (offset) {
+            GlStateManager.translate(-this.offsetX, -this.offsetY, -this.offsetZ);
+         }
+
          if (n != 0) {
             GlStateManager.bindTexture(n);
          }
@@ -222,7 +232,10 @@ public class ModelRenderer {
 
          boolean flag = this.scaleX != 1.0F || this.scaleY != 1.0F || this.scaleZ != 1.0F;
          GlStateManager.pushMatrix();
-         GlStateManager.translate(this.rotationPointX * f, this.rotationPointY * f, this.rotationPointZ * f);
+         if (this.rotationPointX != 0.0F || this.rotationPointY != 0.0F || this.rotationPointZ != 0.0F) {
+            GlStateManager.translate(this.rotationPointX * f, this.rotationPointY * f, this.rotationPointZ * f);
+         }
+
          if (this.rotateAngleY != 0.0F) {
             GlStateManager.rotate(this.rotateAngleY * (180.0F / (float)Math.PI), 0.0F, 1.0F, 0.0F);
          }

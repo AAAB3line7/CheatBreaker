@@ -34,6 +34,10 @@ public class WorldRenderer {
    public int vertexCount;
    public VertexFormatElement vertexFormatElement;
    public int vertexFormatIndex;
+   // Per-begin snapshot of the vertex format: the hot per-vertex writers used to
+   // call getNextOffset()/getOffset() (list indirection) for every component.
+   public int vertexStride;
+   public int[] vertexOffsets;
    public boolean noColor;
    public int drawMode;
    public double xOffset;
@@ -167,23 +171,36 @@ public class WorldRenderer {
    }
 
    public WorldRenderer.State getVertexState() {
+      WorldRenderer.State state = new WorldRenderer.State(new int[0], this.vertexFormat);
+      this.fillVertexState(state);
+      return state;
+   }
+
+   /**
+    * Captures the current vertex data into an existing state, growing its
+    * arrays only when needed. Translucent chunks reuse their state across
+    * rebuilds instead of allocating a fresh int[] every time.
+    */
+   public void fillVertexState(WorldRenderer.State state) {
       ((Buffer)this.rawIntBuffer).rewind();
       int bufferSize = this.getBufferSize();
       ((Buffer)this.rawIntBuffer).limit(bufferSize);
-      int[] ints = new int[bufferSize];
-      this.rawIntBuffer.get(ints);
+      int[] target = state.ensureIntCapacity(bufferSize);
+      this.rawIntBuffer.get(target, 0, bufferSize);
       ((Buffer)this.rawIntBuffer).limit(this.rawIntBuffer.capacity());
       ((Buffer)this.rawIntBuffer).position(bufferSize);
-      TextureAtlasSprite[] textureAtlasSprites = null;
-      if (this.quadSprites != null) {
-         int n = this.vertexCount / 4;
-         textureAtlasSprites = new TextureAtlasSprite[n];
-         System.arraycopy(this.quadSprites, 0, textureAtlasSprites, 0, n);
-      }
-
+      state.stateRawBufferLength = bufferSize;
       // VertexFormat is never mutated after setup; sharing avoids copying two
       // lists per translucent chunk rebuild.
-      return new WorldRenderer.State(ints, this.vertexFormat, textureAtlasSprites);
+      state.stateVertexFormat = this.vertexFormat;
+      if (this.quadSprites != null) {
+         int n = this.vertexCount / 4;
+         TextureAtlasSprite[] sprites = state.ensureSpriteCapacity(n);
+         System.arraycopy(this.quadSprites, 0, sprites, 0, n);
+         state.stateQuadSpritesLength = n;
+      } else {
+         state.stateQuadSpritesLength = 0;
+      }
    }
 
    public int getBufferSize() {
@@ -211,11 +228,11 @@ public class WorldRenderer {
 
    public void setVertexState(WorldRenderer.State state) {
       ((Buffer)this.rawIntBuffer).clear();
-      this.growBuffer(state.getRawBuffer().length);
-      this.rawIntBuffer.put(state.getRawBuffer());
+      this.growBuffer(state.getRawBufferLength());
+      this.rawIntBuffer.put(state.getRawBuffer(), 0, state.getRawBufferLength());
       this.vertexCount = state.getVertexCount();
       this.vertexFormat = state.getVertexFormat();
-      if (state.stateQuadSprites != null) {
+      if (state.getQuadSpritesLength() > 0) {
          if (this.quadSprites == null) {
             this.quadSprites = this.quadSpritesPrev;
          }
@@ -224,8 +241,7 @@ public class WorldRenderer {
             this.quadSprites = new TextureAtlasSprite[this.getBufferQuadSize()];
          }
 
-         TextureAtlasSprite[] stateQuadSprites = state.stateQuadSprites;
-         System.arraycopy(stateQuadSprites, 0, this.quadSprites, 0, stateQuadSprites.length);
+         System.arraycopy(state.stateQuadSprites, 0, this.quadSprites, 0, state.getQuadSpritesLength());
       } else {
          if (this.quadSprites != null) {
             this.quadSpritesPrev = this.quadSprites;
@@ -262,6 +278,8 @@ public class WorldRenderer {
       this.reset();
       this.drawMode = glMode;
       this.vertexFormat = format;
+      this.vertexStride = format.getNextOffset();
+      this.vertexOffsets = format.getOffsetArray();
       this.vertexFormatElement = format.getElement(this.vertexFormatIndex);
       this.noColor = false;
       ((Buffer)this.byteBuffer).limit(this.byteBuffer.capacity());
@@ -295,7 +313,7 @@ public class WorldRenderer {
          this.quadSprites[this.vertexCount / 4] = this.quadSprite;
       }
 
-      int n = this.vertexCount * this.vertexFormat.getNextOffset() + this.vertexFormat.getOffset(this.vertexFormatIndex);
+      int n = this.vertexCount * this.vertexStride + this.vertexOffsets[this.vertexFormatIndex];
       switch (this.vertexFormatElement.getType()) {
          case FLOAT:
             this.byteBuffer.putFloat(n, (float)u);
@@ -322,7 +340,7 @@ public class WorldRenderer {
    }
 
    public WorldRenderer lightmap(int n, int n2) {
-      int n3 = this.vertexCount * this.vertexFormat.getNextOffset() + this.vertexFormat.getOffset(this.vertexFormatIndex);
+      int n3 = this.vertexCount * this.vertexStride + this.vertexOffsets[this.vertexFormatIndex];
       switch (this.vertexFormatElement.getType()) {
          case FLOAT:
             this.byteBuffer.putFloat(n3, n);
@@ -436,7 +454,7 @@ public class WorldRenderer {
          return this;
       }
 
-      int n = this.vertexCount * this.vertexFormat.getNextOffset() + this.vertexFormat.getOffset(this.vertexFormatIndex);
+      int n = this.vertexCount * this.vertexStride + this.vertexOffsets[this.vertexFormatIndex];
       switch (this.vertexFormatElement.getType()) {
          case FLOAT:
             this.byteBuffer.putFloat(n, red / 255.0F);
@@ -493,7 +511,7 @@ public class WorldRenderer {
 
    public void endVertex() {
       this.vertexCount++;
-      this.growBuffer(this.vertexFormat.getIntegerSize());
+      this.growBuffer(this.vertexStride >> 2);
       this.vertexFormatIndex = 0;
       this.vertexFormatElement = this.vertexFormat.getElement(this.vertexFormatIndex);
       if (Config.isShaders()) {
@@ -506,7 +524,7 @@ public class WorldRenderer {
          SVertexBuilder.beginAddVertex(this);
       }
 
-      int n = this.vertexCount * this.vertexFormat.getNextOffset() + this.vertexFormat.getOffset(this.vertexFormatIndex);
+      int n = this.vertexCount * this.vertexStride + this.vertexOffsets[this.vertexFormatIndex];
       switch (this.vertexFormatElement.getType()) {
          case FLOAT:
             this.byteBuffer.putFloat(n, (float)(x + this.xOffset));
@@ -551,7 +569,10 @@ public class WorldRenderer {
 
    public void nextVertexFormatIndex() {
       this.vertexFormatIndex++;
-      this.vertexFormatIndex = this.vertexFormatIndex % this.vertexFormat.getElementCount();
+      if (this.vertexFormatIndex >= this.vertexFormat.getElementCount()) {
+         this.vertexFormatIndex = 0;
+      }
+
       this.vertexFormatElement = this.vertexFormat.getElement(this.vertexFormatIndex);
       if (this.vertexFormatElement.getUsage() == EnumUsage.PADDING) {
          this.nextVertexFormatIndex();
@@ -559,7 +580,7 @@ public class WorldRenderer {
    }
 
    public WorldRenderer normal(float f, float f2, float f3) {
-      int n = this.vertexCount * this.vertexFormat.getNextOffset() + this.vertexFormat.getOffset(this.vertexFormatIndex);
+      int n = this.vertexCount * this.vertexStride + this.vertexOffsets[this.vertexFormatIndex];
       switch (this.vertexFormatElement.getType()) {
          case FLOAT:
             this.byteBuffer.putFloat(n, f);
@@ -856,24 +877,55 @@ public class WorldRenderer {
       public int[] stateRawBuffer;
       public VertexFormat stateVertexFormat;
       public TextureAtlasSprite[] stateQuadSprites;
+      // The arrays can be larger than the valid data when the state is reused
+      // across chunk rebuilds, so the valid lengths are tracked separately.
+      public int stateRawBufferLength;
+      public int stateQuadSpritesLength;
 
       public State(int[] ints, VertexFormat vertexFormat, TextureAtlasSprite[] textureAtlasSprites) {
          this.stateRawBuffer = ints;
          this.stateVertexFormat = vertexFormat;
          this.stateQuadSprites = textureAtlasSprites;
+         this.stateRawBufferLength = ints.length;
+         this.stateQuadSpritesLength = textureAtlasSprites != null ? textureAtlasSprites.length : 0;
       }
 
       public State(int[] buffer, VertexFormat format) {
          this.stateRawBuffer = buffer;
          this.stateVertexFormat = format;
+         this.stateRawBufferLength = buffer.length;
+      }
+
+      public int[] ensureIntCapacity(int length) {
+         if (this.stateRawBuffer == null || this.stateRawBuffer.length < length) {
+            this.stateRawBuffer = new int[length];
+         }
+
+         return this.stateRawBuffer;
+      }
+
+      public TextureAtlasSprite[] ensureSpriteCapacity(int length) {
+         if (this.stateQuadSprites == null || this.stateQuadSprites.length < length) {
+            this.stateQuadSprites = new TextureAtlasSprite[length];
+         }
+
+         return this.stateQuadSprites;
       }
 
       public int[] getRawBuffer() {
          return this.stateRawBuffer;
       }
 
+      public int getRawBufferLength() {
+         return this.stateRawBufferLength;
+      }
+
+      public int getQuadSpritesLength() {
+         return this.stateQuadSpritesLength;
+      }
+
       public int getVertexCount() {
-         return this.stateRawBuffer.length / this.stateVertexFormat.getIntegerSize();
+         return this.stateRawBufferLength / this.stateVertexFormat.getIntegerSize();
       }
 
       public VertexFormat getVertexFormat() {

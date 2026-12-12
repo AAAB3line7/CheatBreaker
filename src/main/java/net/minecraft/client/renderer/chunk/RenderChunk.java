@@ -151,16 +151,41 @@ public class RenderChunk {
 
    // A full opaque cube surrounded by six full opaque cubes cannot contribute any visible
    // face in any layer, so the whole model render can be skipped.
-   private static boolean isFullyOccluded(IBlockAccess world, BlockPos pos, BlockPos.MutableBlockPos neighbor) {
-      for (EnumFacing facing : OCCLUSION_CHECK_ORDER) {
-         neighbor.set(pos.getX() + facing.getFrontOffsetX(), pos.getY() + facing.getFrontOffsetY(), pos.getZ() + facing.getFrontOffsetZ());
-         Block block = world.getBlockState(neighbor).getBlock();
-         if (!block.isOpaqueCube() || !block.isFullCube()) {
-            return false;
+   //
+   // Checking the six neighbours per solid block re-read the same block states over and
+   // over (24k lookups in a stone chunk). One 18^3 opacity snapshot per rebuild turns
+   // those into array reads; the array is per worker thread.
+   private static final ThreadLocal<boolean[]> OCCLUSION_CACHE = ThreadLocal.withInitial(() -> new boolean[18 * 18 * 18]);
+
+   private static boolean[] getOcclusionCache() {
+      return OCCLUSION_CACHE.get();
+   }
+
+   private static void fillOcclusionCache(IBlockAccess world, BlockPos base, boolean[] cache, BlockPos.MutableBlockPos pos) {
+      int bx = base.getX();
+      int by = base.getY();
+      int bz = base.getZ();
+
+      for (int dx = 0; dx < 18; dx++) {
+         for (int dy = 0; dy < 18; dy++) {
+            for (int dz = 0; dz < 18; dz++) {
+               Block block = world.getBlockState(pos.set(bx - 1 + dx, by - 1 + dy, bz - 1 + dz)).getBlock();
+               cache[(dx * 18 + dy) * 18 + dz] = block.isOpaqueCube() && block.isFullCube();
+            }
          }
       }
+   }
 
-      return true;
+   private static boolean isFullyOccluded(boolean[] cache, int lx, int ly, int lz) {
+      int x = lx + 1;
+      int y = ly + 1;
+      int z = lz + 1;
+      return cache[(x * 18 + y + 1) * 18 + z]
+         && cache[(x * 18 + y - 1) * 18 + z]
+         && cache[(x * 18 + y) * 18 + z - 1]
+         && cache[(x * 18 + y) * 18 + z + 1]
+         && cache[((x - 1) * 18 + y) * 18 + z]
+         && cache[((x + 1) * 18 + y) * 18 + z];
    }
 
    public void rebuildChunk(float x, float y, float z, ChunkCompileTaskGenerator generator) {
@@ -191,6 +216,8 @@ public class RenderChunk {
          boolean exists = Reflector.ForgeBlock_canRenderInLayer.exists();
          boolean exists2 = Reflector.ForgeHooksClient_setRenderLayer.exists();
          BlockPos.MutableBlockPos neighborPos = new BlockPos.MutableBlockPos();
+         boolean[] occlusionCache = getOcclusionCache();
+         fillOcclusionCache(makeChunkCacheOF, blockPos, occlusionCache, neighborPos);
 
          for (Object obj : BlockPosM.getAllInBoxMutable(blockPos, blockPos2)) {
             BlockPosM blockPosM = (BlockPosM)obj;
@@ -212,7 +239,7 @@ public class RenderChunk {
                }
             }
 
-            if (opaqueCube && block.isFullCube() && isFullyOccluded(makeChunkCacheOF, blockPosM, neighborPos)) {
+            if (opaqueCube && block.isFullCube() && isFullyOccluded(occlusionCache, blockPosM.getX() & 15, blockPosM.getY() & 15, blockPosM.getZ() & 15)) {
                continue;
             }
 
@@ -376,7 +403,12 @@ public class RenderChunk {
    public void postRenderBlocks(EnumWorldBlockLayer layer, float x, float y, float z, WorldRenderer worldRendererIn, CompiledChunk compiledChunkIn) {
       if (layer == EnumWorldBlockLayer.TRANSLUCENT && !compiledChunkIn.isLayerEmpty(layer)) {
          worldRendererIn.sortVertexData(x, y, z);
-         compiledChunkIn.setState(worldRendererIn.getVertexState());
+         WorldRenderer.State state = compiledChunkIn.getState();
+         if (state == null) {
+            compiledChunkIn.setState(worldRendererIn.getVertexState());
+         } else {
+            worldRendererIn.fillVertexState(state);
+         }
       }
 
       worldRendererIn.finishDrawing();

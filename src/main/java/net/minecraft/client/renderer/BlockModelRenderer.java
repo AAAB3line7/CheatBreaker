@@ -550,10 +550,11 @@ public class BlockModelRenderer {
          float fixAoLightValue2 = BlockModelRenderer.fixAoLightValue(blockAccessIn.getBlockState(offset2).getBlock().getAmbientOcclusionLightValue());
          float fixAoLightValue3 = BlockModelRenderer.fixAoLightValue(blockAccessIn.getBlockState(offset3).getBlock().getAmbientOcclusionLightValue());
          float fixAoLightValue4 = BlockModelRenderer.fixAoLightValue(blockAccessIn.getBlockState(offset4).getBlock().getAmbientOcclusionLightValue());
-         boolean isTranslucent = blockAccessIn.getBlockState(offset.offset(facingIn)).getBlock().isTranslucent();
-         boolean isTranslucent2 = blockAccessIn.getBlockState(offset2.offset(facingIn)).getBlock().isTranslucent();
-         boolean isTranslucent3 = blockAccessIn.getBlockState(offset3.offset(facingIn)).getBlock().isTranslucent();
-         boolean isTranslucent4 = blockAccessIn.getBlockState(offset4.offset(facingIn)).getBlock().isTranslucent();
+         // aoPosTmp is only read by getBlockState, which never retains the position.
+         boolean isTranslucent = blockAccessIn.getBlockState(offset(this.aoPosTmp, offset, facingIn)).getBlock().isTranslucent();
+         boolean isTranslucent2 = blockAccessIn.getBlockState(offset(this.aoPosTmp, offset2, facingIn)).getBlock().isTranslucent();
+         boolean isTranslucent3 = blockAccessIn.getBlockState(offset(this.aoPosTmp, offset3, facingIn)).getBlock().isTranslucent();
+         boolean isTranslucent4 = blockAccessIn.getBlockState(offset(this.aoPosTmp, offset4, facingIn)).getBlock().isTranslucent();
          float f;
          int n;
          if (!isTranslucent3 && !isTranslucent) {

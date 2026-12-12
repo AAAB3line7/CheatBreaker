@@ -43,6 +43,10 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
    public static Logger logger = LogManager.getLogger();
    public static DynamicTexture textureBrightness = new DynamicTexture(16, 16);
    public FloatBuffer brightnessBuffer = GLAllocation.createDirectFloatBuffer(4);
+   // Dispatched synchronously for every rendered living entity; reuse it.
+   private final EntityLivingBaseFloatEvent2 brightnessEvent = new EntityLivingBaseFloatEvent2(1.0F, 0.0F, 0.0F, 0.3F, null, 0.0F);
+   private final EntityLivingBaseFloatEvent3 swingEvent = new EntityLivingBaseFloatEvent3(0.0F, null, 0.0F);
+   private final EntityLivingBaseDoubleEvent1 nameEvent = new EntityLivingBaseDoubleEvent1(null, 0.0, 0.0, 0.0);
    public List<LayerRenderer<T>> layerRenderers = Lists.newArrayList();
    public boolean renderOutlines = false;
    public ModelBase mainModel;
@@ -346,7 +350,13 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
       GL11.glTexEnvi(8960, OpenGlHelper.GL_SOURCE0_ALPHA, OpenGlHelper.GL_PREVIOUS);
       GL11.glTexEnvi(8960, OpenGlHelper.GL_OPERAND0_ALPHA, 770);
       ((Buffer)this.brightnessBuffer).position(0);
-      EntityLivingBaseFloatEvent2 entityLivingBaseFloatEvent2 = new EntityLivingBaseFloatEvent2(1.0F, 0.0F, 0.0F, 0.3F, entitylivingbaseIn, brightness);
+      EntityLivingBaseFloatEvent2 entityLivingBaseFloatEvent2 = this.brightnessEvent;
+      entityLivingBaseFloatEvent2.floatValue1 = 1.0F;
+      entityLivingBaseFloatEvent2.floatValue2 = 0.0F;
+      entityLivingBaseFloatEvent2.floatValue3 = 0.0F;
+      entityLivingBaseFloatEvent2.floatValue4 = 0.3F;
+      entityLivingBaseFloatEvent2.entityLivingBase = entitylivingbaseIn;
+      entityLivingBaseFloatEvent2.brightness = brightness;
       CheatBreaker.getInstance().getEventBus().handleEvent(entityLivingBaseFloatEvent2);
       if (flag2) {
          this.brightnessBuffer.put(entityLivingBaseFloatEvent2.getFloatValue1());
@@ -457,9 +467,13 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
    }
 
    public float getSwingProgress(T livingBase, float partialTickTime) {
-      EntityLivingBaseFloatEvent3 entityLivingBaseFloatEvent3 = new EntityLivingBaseFloatEvent3(livingBase.getSwingProgress(partialTickTime), livingBase, partialTickTime);
-      CheatBreaker.getInstance().getEventBus().handleEvent(entityLivingBaseFloatEvent3);
-      return entityLivingBaseFloatEvent3.getFloatValue1();
+      EntityLivingBaseFloatEvent3 event = this.swingEvent;
+      event.floatValue1 = livingBase.getSwingProgress(partialTickTime);
+      event.entityLivingBase = livingBase;
+      event.partialTickTime = partialTickTime;
+      event.setFlag(false);
+      CheatBreaker.getInstance().getEventBus().handleEvent(event);
+      return event.getFloatValue1();
    }
 
    public float handleRotationFloat(T livingBase, float partialTicks) {
@@ -467,7 +481,8 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
    }
 
    public void renderLayers(T entitylivingbaseIn, float f, float f2, float partialTicks, float f3, float f4, float f5, float f6) {
-      for (LayerRenderer layerRenderer : this.layerRenderers) {
+      for (int i = 0; i < this.layerRenderers.size(); i++) {
+         LayerRenderer layerRenderer = (LayerRenderer)this.layerRenderers.get(i);
          boolean setBrightness = this.setBrightness((T)entitylivingbaseIn, partialTicks, layerRenderer.shouldCombineTextures());
          if (EmissiveTextures.isActive()) {
             EmissiveTextures.beginRender();
@@ -513,7 +528,12 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
    }
 
    public void renderName(T entity, double x, double y, double z) {
-      EntityLivingBaseDoubleEvent1 entityLivingBaseDoubleEvent1 = new EntityLivingBaseDoubleEvent1(entity, x, y, z);
+      EntityLivingBaseDoubleEvent1 entityLivingBaseDoubleEvent1 = this.nameEvent;
+      entityLivingBaseDoubleEvent1.entityLivingBase = entity;
+      entityLivingBaseDoubleEvent1.x = x;
+      entityLivingBaseDoubleEvent1.y = y;
+      entityLivingBaseDoubleEvent1.z = z;
+      entityLivingBaseDoubleEvent1.setFlag(false);
       CheatBreaker.getInstance().getEventBus().handleEvent(entityLivingBaseDoubleEvent1);
       if (!entityLivingBaseDoubleEvent1.isFlag()) {
          NametagMod nametagMod = CheatBreaker.getInstance().getModManager().nametagMod;

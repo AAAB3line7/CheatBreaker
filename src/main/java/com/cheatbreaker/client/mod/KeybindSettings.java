@@ -23,7 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.IdentityHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
@@ -42,8 +42,12 @@ public class KeybindSettings {
    public boolean firstLaunch = true;
    public List<ColorSwatch> savedColors = new ArrayList<>();
    public List<ColorSwatch> recentColors = new ArrayList<>();
-   public Map<Entity, Float> entityDistanceCache = new ConcurrentHashMap<>();
-   public Map<TileEntity, Float> tileEntityDistanceCache = new ConcurrentHashMap<>();
+   // Identity maps: Entity/TileEntity use identity equals, and these are only
+   // touched from the client thread. ConcurrentHashMap was unnecessary and the
+   // getOrDefault default was evaluated eagerly, so the distance was recomputed
+   // on every call anyway.
+   public Map<Entity, Float> entityDistanceCache = new IdentityHashMap<>();
+   public Map<TileEntity, Float> tileEntityDistanceCache = new IdentityHashMap<>();
    public Setting keybindSettings;
    public Setting dropStackKeybind;
    public Setting emoteWheelKeybind;
@@ -226,9 +230,13 @@ public class KeybindSettings {
 
    public boolean shouldRenderEntity(Entity entity) {
       if (entity != Minecraft.getMinecraft().thePlayer && !(entity instanceof EntityPlayer)) {
-         float orDefault = this.entityDistanceCache.getOrDefault(entity, Minecraft.getMinecraft().thePlayer.getDistanceToEntity(entity));
-         this.entityDistanceCache.put(entity, orDefault);
-         return !(orDefault > this.entityDistance.getFloatValue() * 256.0F);
+         Float cached = this.entityDistanceCache.get(entity);
+         if (cached == null) {
+            cached = Minecraft.getMinecraft().thePlayer.getDistanceToEntity(entity);
+            this.entityDistanceCache.put(entity, cached);
+         }
+
+         return !(cached > this.entityDistance.getFloatValue() * 256.0F);
       } else {
          return true;
       }
@@ -249,11 +257,14 @@ public class KeybindSettings {
    }
 
    public boolean shouldRenderTileEntity(TileEntity tileEntity) {
-      BlockPos pos = tileEntity.getPos();
-      float orDefault = this.tileEntityDistanceCache
-         .getOrDefault(tileEntity, (float)Minecraft.getMinecraft().thePlayer.getDistance(pos.getX(), pos.getY(), pos.getZ()));
-      this.tileEntityDistanceCache.put(tileEntity, orDefault);
-      return !(orDefault > this.tileEntityDistance.getFloatValue() * 256.0F);
+      Float cached = this.tileEntityDistanceCache.get(tileEntity);
+      if (cached == null) {
+         BlockPos pos = tileEntity.getPos();
+         cached = (float)Minecraft.getMinecraft().thePlayer.getDistance(pos.getX(), pos.getY(), pos.getZ());
+         this.tileEntityDistanceCache.put(tileEntity, cached);
+      }
+
+      return !(cached > this.tileEntityDistance.getFloatValue() * 256.0F);
    }
 
    public void copyValueIfSameName(Setting setting, Setting setting2) {
@@ -267,9 +278,13 @@ public class KeybindSettings {
          return true;
       }
 
-      float orDefault = this.entityDistanceCache.getOrDefault(entity, (float)Minecraft.getMinecraft().thePlayer.getDistance(d, d2, d3));
-      this.entityDistanceCache.put(entity, orDefault);
-      return !(orDefault > this.entityDistance.getFloatValue() * 256.0F);
+      Float cached = this.entityDistanceCache.get(entity);
+      if (cached == null) {
+         cached = (float)Minecraft.getMinecraft().thePlayer.getDistance(d, d2, d3);
+         this.entityDistanceCache.put(entity, cached);
+      }
+
+      return !(cached > this.entityDistance.getFloatValue() * 256.0F);
    }
 
    public KeybindSettings() {

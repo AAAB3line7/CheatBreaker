@@ -22,6 +22,15 @@ public class TileEntitySignRenderer extends TileEntitySpecialRenderer<TileEntity
    public static ResourceLocation SIGN_TEXTURE = new ResourceLocation("textures/entity/sign.png");
    public ModelSign model = new ModelSign();
    public static double textRenderDistanceSq = 4096.0;
+   // Signs re-split and re-measure their text every frame; the components only
+   // change by replacement, so cache per line and compare by identity.
+   private final java.util.Map<TileEntitySign, SignTextCache> signTextCache = new java.util.WeakHashMap<>();
+
+   private static class SignTextCache {
+      public final IChatComponent[] sources = new IChatComponent[4];
+      public final String[] formatted = new String[4];
+      public final int[] widths = new int[4];
+   }
 
    public void renderTileEntityAt(TileEntitySign te, double x, double y, double z, float partialTicks, int destroyStage) {
       Block blockType = te.getBlockType();
@@ -82,16 +91,29 @@ public class TileEntitySignRenderer extends TileEntitySpecialRenderer<TileEntity
          }
 
          if (destroyStage < 0) {
+            SignTextCache cache = this.signTextCache.get(te);
+            if (cache == null) {
+               cache = new SignTextCache();
+               this.signTextCache.put(te, cache);
+            }
+
             for (int i = 0; i < te.signText.length; i++) {
                if (te.signText[i] != null) {
                   IChatComponent chatComponent = te.signText[i];
-                  List splitText = GuiUtilRenderComponents.splitText(chatComponent, 90, fontRenderer, false, true);
-                  String str = splitText != null && splitText.size() > 0 ? ((IChatComponent)splitText.get(0)).getFormattedText() : "";
+                  if (chatComponent != cache.sources[i]) {
+                     cache.sources[i] = chatComponent;
+                     List splitText = GuiUtilRenderComponents.splitText(chatComponent, 90, fontRenderer, false, true);
+                     String split = splitText != null && splitText.size() > 0 ? ((IChatComponent)splitText.get(0)).getFormattedText() : "";
+                     cache.formatted[i] = split;
+                     cache.widths[i] = fontRenderer.getStringWidth(split);
+                  }
+
+                  String str = cache.formatted[i];
                   if (i == te.lineBeingEdited) {
                      str = "> " + str + " <";
                      fontRenderer.drawString(str, -fontRenderer.getStringWidth(str) / 2, i * 10 - te.signText.length * 5, n);
                   } else {
-                     fontRenderer.drawString(str, -fontRenderer.getStringWidth(str) / 2, i * 10 - te.signText.length * 5, n);
+                     fontRenderer.drawString(str, -cache.widths[i] / 2, i * 10 - te.signText.length * 5, n);
                   }
                }
             }

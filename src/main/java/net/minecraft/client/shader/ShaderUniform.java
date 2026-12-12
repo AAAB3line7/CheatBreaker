@@ -215,7 +215,10 @@ public class ShaderUniform {
    }
 
    public void upload() {
+      // The empty block used to fall through, so every uniform was re-uploaded
+      // on every use despite the dirty flag.
       if (!this.dirty) {
+         return;
       }
 
       this.dirty = false;

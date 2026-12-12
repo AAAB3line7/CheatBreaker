@@ -41,6 +41,8 @@ public class TextureUtil {
 
    public static void uploadTexture(int textureId, int[] ints, int n, int n2) {
       bindTexture(textureId);
+      setTextureBlurMipmap(false, false);
+      setTextureClamped(false);
       uploadTextureSub(0, ints, n, n2, 0, 0, false, false, false);
    }
 
@@ -96,6 +98,9 @@ public class TextureUtil {
    }
 
    public static void uploadTextureMipmap(int[][] intses, int n, int n2, int n3, int n4, boolean flag, boolean flag2) {
+      // Set once for the whole mip chain instead of per level.
+      setTextureBlurMipmap(flag, intses.length > 1);
+      setTextureClamped(flag2);
       for (int i = 0; i < intses.length; i++) {
          int[] ints = intses[i];
          uploadTextureSub(i, ints, n >> i, n2 >> i, n3 >> i, n4 >> i, flag, flag2, intses.length > 1);
@@ -104,8 +109,6 @@ public class TextureUtil {
 
    public static void uploadTextureSub(int n, int[] ints, int n2, int n3, int n4, int n5, boolean flag, boolean flag2, boolean flag3) {
       int n6 = 4194304 / n2;
-      setTextureBlurMipmap(flag, flag3);
-      setTextureClamped(flag2);
       int n7 = 0;
 
       while (n7 < n2 * n3) {

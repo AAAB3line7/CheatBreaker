@@ -12,13 +12,22 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
 
 public class RenderTNTPrimed extends Render<EntityTNTPrimed> {
+   private final EntityTNTPrimedRenderTNTPrimedDoubleFloatEvent renderEvent =
+      new EntityTNTPrimedRenderTNTPrimedDoubleFloatEvent(this, null, 0.0, 0.0, 0.0, 0.0F);
    public RenderTNTPrimed(RenderManager renderManagerIn) {
       super(renderManagerIn);
       this.shadowSize = 0.5F;
    }
 
    public void doRender(EntityTNTPrimed entity, double x, double y, double z, float entityYaw, float partialTicks) {
-      CheatBreaker.getInstance().getEventBus().handleEvent(new EntityTNTPrimedRenderTNTPrimedDoubleFloatEvent(this, entity, x, y, z, partialTicks));
+      EntityTNTPrimedRenderTNTPrimedDoubleFloatEvent renderEvent = this.renderEvent;
+      renderEvent.renderTNTPrimed = this;
+      renderEvent.entityTNTPrimed = entity;
+      renderEvent.x = x;
+      renderEvent.y = y;
+      renderEvent.z = z;
+      renderEvent.partialTicks = partialTicks;
+      CheatBreaker.getInstance().getEventBus().handleEvent(renderEvent);
       BlockRendererDispatcher blockRendererDispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
       GlStateManager.pushMatrix();
       GlStateManager.translate((float)x, (float)y + 0.5F, (float)z);

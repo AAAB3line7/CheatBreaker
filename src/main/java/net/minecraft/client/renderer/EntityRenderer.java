@@ -164,6 +164,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    private final MutableBlockPos rainParticlePos = new MutableBlockPos();
    private final BiomeGenBase[] rainColumnBiome = new BiomeGenBase[1024];
    private final int[] rainColumnHeight = new int[1024];
+   private final int[] rainColumnLight = new int[1024];
    private int rainColumnBaseX = Integer.MIN_VALUE;
    private int rainColumnBaseZ = Integer.MIN_VALUE;
    private long rainColumnTime = Long.MIN_VALUE;
@@ -1754,7 +1755,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             this.random.setSeed(this.rendererUpdateCount * 312987231L);
             Entity renderViewEntity = this.mc.getRenderViewEntity();
             WorldClient theWorld = this.mc.theWorld;
-            BlockPos blockPos = new BlockPos(renderViewEntity);
+            int baseX = MathHelper.floor_double(renderViewEntity.posX);
+            int baseY = MathHelper.floor_double(renderViewEntity.posY);
+            int baseZ = MathHelper.floor_double(renderViewEntity.posZ);
             byte b = 10;
             double d = 0.0;
             double d2 = 0.0;
@@ -1770,15 +1773,15 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             for (int i = 0; i < n2; i++) {
                BlockPos precipitationHeight = theWorld.getPrecipitationHeight(
                   this.rainParticlePos.set(
-                     blockPos.getX() + this.random.nextInt(b) - this.random.nextInt(b),
-                     blockPos.getY(),
-                     blockPos.getZ() + this.random.nextInt(b) - this.random.nextInt(b)
+                     baseX + this.random.nextInt(b) - this.random.nextInt(b),
+                     baseY,
+                     baseZ + this.random.nextInt(b) - this.random.nextInt(b)
                   )
                );
                BiomeGenBase biomeGenForCoords = theWorld.getBiomeGenForCoords(precipitationHeight);
                BlockPos down = this.rainParticlePos.set(precipitationHeight.getX(), precipitationHeight.getY() - 1, precipitationHeight.getZ());
                Block block = theWorld.getBlockState(down).getBlock();
-               if (precipitationHeight.getY() <= blockPos.getY() + b && precipitationHeight.getY() >= blockPos.getY() - b && biomeGenForCoords.canRain() && biomeGenForCoords.getFloatTemperature(precipitationHeight) >= 0.15F
+               if (precipitationHeight.getY() <= baseY + b && precipitationHeight.getY() >= baseY - b && biomeGenForCoords.canRain() && biomeGenForCoords.getFloatTemperature(precipitationHeight) >= 0.15F
                   || simpleEvent47.isFlag()) {
                   double nextDouble = this.random.nextDouble();
                   double nextDouble2 = this.random.nextDouble();
@@ -1819,7 +1822,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 
             if (n > 0 && this.random.nextInt(3) < this.rainSoundCounter++) {
                this.rainSoundCounter = 0;
-               if (d2 > blockPos.getY() + 1 && theWorld.getPrecipitationHeight(blockPos).getY() > MathHelper.floor_float(blockPos.getY())) {
+               if (d2 > baseY + 1 && theWorld.getPrecipitationHeight(this.rainParticlePos.set(baseX, baseY, baseZ)).getY() > baseY) {
                   this.mc.theWorld.playSound(d, d2, d3, "ambient.weather.rain", 0.1F, 0.5F, false);
                } else {
                   this.mc.theWorld.playSound(d, d2, d3, "ambient.weather.rain", 0.2F, 1.0F, false);
@@ -1842,12 +1845,20 @@ public class EntityRenderer implements IResourceManagerReloadListener {
       }
 
       float rainStrength = this.mc.theWorld.getRainStrength(partialTicks);
-      if (environmentChangerMod.isEnabled() && environmentChangerMod.customWeather.getBooleanValue() && !environmentChangerMod.currentWeather.getStringValue().equalsIgnoreCase("Clear")) {
+      // Hoisted out of the per-column loop below: these config reads and string
+      // comparisons used to run for every one of the 441 columns, every frame.
+      boolean envWeather = environmentChangerMod.isEnabled() && environmentChangerMod.customWeather.getBooleanValue();
+      String currentWeather = environmentChangerMod.currentWeather.getStringValue();
+      boolean weatherClear = currentWeather.equals("Clear");
+      boolean weatherClearIgnoreCase = currentWeather.equalsIgnoreCase("Clear");
+      boolean weatherRain = currentWeather.equals("Rain");
+      boolean weatherSnow = currentWeather.equals("Snow");
+      if (envWeather && !weatherClearIgnoreCase) {
          rainStrength = 1.0F;
       }
 
       if (rainStrength > 0.0F) {
-         if (environmentChangerMod.isEnabled() && environmentChangerMod.customWeather.getBooleanValue() && environmentChangerMod.currentWeather.getStringValue().equals("Clear")) {
+         if (envWeather && weatherClear) {
             return;
          }
 
@@ -1896,9 +1907,13 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                   mutableBlockPos.set(cj, 0, ci);
                   BiomeGenBase biome = theWorld.getBiomeGenForCoords(mutableBlockPos);
                   this.rainColumnBiome[ci2] = biome;
-                  this.rainColumnHeight[ci2] = biome != null && (biome.canRain() || biome.getEnableSnow())
-                     ? theWorld.getPrecipitationHeight(mutableBlockPos).getY()
-                     : -1;
+                  if (biome != null && (biome.canRain() || biome.getEnableSnow())) {
+                     int columnHeight = theWorld.getPrecipitationHeight(mutableBlockPos).getY();
+                     this.rainColumnHeight[ci2] = columnHeight;
+                     this.rainColumnLight[ci2] = theWorld.getCombinedLight(mutableBlockPos.set(cj, columnHeight, ci), 0);
+                  } else {
+                     this.rainColumnHeight[ci2] = -1;
+                  }
                }
             }
 
@@ -1937,15 +1952,18 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                      n9 = n4;
                   }
 
-                  if (n7 != n8 || environmentChangerMod.isEnabled() && environmentChangerMod.customWeather.getBooleanValue()) {
+                  if (n7 != n8 || envWeather) {
                      this.random.setSeed(j * j * 3121 + j * 45238971 ^ i * i * 418711 + i * 13761);
                      mutableBlockPos.set(j, n7, i);
                      float floatTemperature = biomeGenForCoords.getFloatTemperature(mutableBlockPos);
+                     // The same height lookup was done twice per column (rain flag and
+                     // the snow branch); compute it once.
+                     boolean isRainTemperature = theWorld.getWorldChunkManager().getTemperatureAtHeight(floatTemperature, n6) >= 0.15F;
                      boolean flag;
-                     if (environmentChangerMod.customWeather.getBooleanValue() && environmentChangerMod.isEnabled() && !environmentChangerMod.currentWeather.getStringValue().equals("Clear")) {
-                        flag = environmentChangerMod.currentWeather.getStringValue().equals("Rain");
+                     if (envWeather && !weatherClear) {
+                        flag = weatherRain;
                      } else {
-                        flag = theWorld.getWorldChunkManager().getTemperatureAtHeight(floatTemperature, n6) >= 0.15F;
+                        flag = isRainTemperature;
                      }
 
                      if (flag) {
@@ -1969,8 +1987,11 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                         double d8 = i + 0.5F - renderViewEntity.posZ;
                         float f2 = MathHelper.sqrt_double(d7 * d7 + d8 * d8) / b;
                         float f3 = ((1.0F - f2 * f2) * 0.5F + 0.5F) * rainStrength;
-                        mutableBlockPos.set(j, n9, i);
-                        int combinedLight = theWorld.getCombinedLight(mutableBlockPos, 0);
+                        // The cached light is for the surface; while flying above it the
+                        // quad sits at camera height, so query live in that case.
+                        int combinedLight = n9 == n6
+                           ? this.rainColumnLight[n5]
+                           : theWorld.getCombinedLight(mutableBlockPos.set(j, n9, i), 0);
                         int n10 = combinedLight >> 16 & 65535;
                         int n11 = combinedLight & 65535;
                         worldRenderer.pos(j - d4 + 0.5, n7, i - d5 + 0.5)
@@ -1993,8 +2014,8 @@ public class EntityRenderer implements IResourceManagerReloadListener {
                            .color(1.0F, 1.0F, 1.0F, f3)
                            .lightmap(n10, n11)
                            .endVertex();
-                     } else if (theWorld.getWorldChunkManager().getTemperatureAtHeight(floatTemperature, n6) < 0.15F
-                        || environmentChangerMod.currentWeather.getStringValue().equals("Snow") && environmentChangerMod.customWeather.getBooleanValue() && environmentChangerMod.isEnabled()) {
+                     } else if (!isRainTemperature
+                        || weatherSnow && envWeather) {
                         if (b2 != 1) {
                            if (b2 >= 0) {
                               instance.draw();

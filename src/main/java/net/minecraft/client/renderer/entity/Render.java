@@ -37,6 +37,8 @@ import org.lwjgl.opengl.GL11;
 
 public abstract class Render<T extends Entity> implements IEntityRenderer {
    public static ResourceLocation shadowTextures = new ResourceLocation("textures/misc/shadow.png");
+   // Reused nametag background event; dispatched synchronously per rendered name.
+   private final FloatEvent4 nameTagEvent = new FloatEvent4(0.0F, 0.0F, 0.0F, 0.25F);
    public float shadowOpaque = 1.0F;
    public float shadowSize;
    public Class entityClass = null;
@@ -349,7 +351,12 @@ public abstract class Render<T extends Entity> implements IEntityRenderer {
             GlStateManager.disableTexture2D();
             if (!isEnabled || (Boolean)nametagMod.showBackground.getValue()) {
                worldRenderer.begin(7, DefaultVertexFormats.POSITION_COLOR);
-               FloatEvent4 floatEvent4 = new FloatEvent4(0.0F, 0.0F, 0.0F, 0.25F);
+               FloatEvent4 floatEvent4 = this.nameTagEvent;
+               floatEvent4.floatValue1 = 0.0F;
+               floatEvent4.floatValue2 = 0.0F;
+               floatEvent4.floatValue3 = 0.0F;
+               floatEvent4.floatValue4 = 0.25F;
+               floatEvent4.setFlag(false);
                CheatBreaker.getInstance().getEventBus().handleEvent(floatEvent4);
                float floatValue1 = floatEvent4.getFloatValue1();
                float floatValue2 = floatEvent4.getFloatValue2();

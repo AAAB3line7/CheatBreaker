@@ -132,6 +132,90 @@ sha256 `94e43f9335e68b1e79b5d5ebe5097aae0673179ba010fea7bbbcca25db05c4cc`
   `moveEntityWithHeading` 摩擦力只查一次；`doBlockCollisions`/`pushOutOfBlocks`/寻路节点复用坐标；
   `updatePotionEffects` 事件对象复用。
 
+### build 25/26 内容（2026-12-12）
+- 告示牌文本按组件身份缓存 splitText/格式化/宽度。
+- 区块重建：`isFullyOccluded` 改为每次重建先填充 18³ 不透明度快照（线程本地数组），
+  每方块 6 次方块查询变 6 次数组读；AO 面计算少 4 个临时 BlockPos。
+- `Chunk.getBlockState` 的 DEBUG_WORLD 判断缓存为区块字段。
+- 寻路：`PathEntity.getVectorFromIndex` 增加填充式重载，`PathNavigate` 用可复用
+  double[3]，路径跟随循环不再每点分配 Vec3；`PathNavigateGround` 增加坐标重载。
+- 雨雪列缓存的 lightmap 值（相机低于地表时复用，高于地表时保持实时查询）。
+
+### build 27/28 内容（2026-12-12）
+- `ShaderUniform`：dirty 标记的 getter 修复（脏值更新后正确返回），sampler location 缓存。
+- `WorldRenderer.State` 双缓冲复用（每帧不再分配 State 对象）。
+- 圆角矩形改为 Tessellator 批量绘制。
+- `FontRenderer`：`StringEvent2` 线程本地复用；`splitIntoLinesByWords` 的 `toCharArray` 提到循环外。
+- `NickHiderMod`：字面量 `replace`。
+- `World.getLightFor`/`setLightFor`：合并两次区块查找为一次 `chunkExists` + 一次 `provideChunk`。
+- `TextureUtil`：mip 链的过滤/环绕参数整条链只设置一次（动画纹理每 tick 少大量 `glTexParameteri`）。
+
+### build 29/30 内容（2026-12-12）
+- `GlStateManager`：modelview 矩阵令牌（push/pop 精确还原，其他矩阵操作使令牌失效）。
+- `RenderHelper.enableStandardItemLighting`：仅当矩阵令牌变化时重传固定管线光照参数；
+  编译 display list 期间禁用该缓存。
+- `RenderGlobal` 方块实体循环：光照作用域（同一矩阵下重复 enable 只上传一次）。
+- HUD 合批扩展到快捷栏背景/选中框、跳跃条、经验条/坐骑血条。
+- 实体渲染事件对象复用：`RenderPlayer`（SimpleEvent11/30、EntityLivingBaseDoubleEvent2/3/4）、
+  `RendererLivingEntity`（EntityLivingBaseFloatEvent2）、`RenderEntityItem`、命名牌 `FloatEvent4`。
+- `WorldVertexBufferUploader`：按 `VertexFormat` 缓存元素计划（usage/类型/偏移/客户端状态），
+  去掉每次 draw 的 List 查找与枚举 switch。
+- `OpenGlHelper.setClientActiveTexture`：跟踪当前客户端纹理单元，跳过冗余切换。
+
+### build 31 内容（2026-12-12）
+- `EntityRenderer.renderRainSnow`：每列 `getTemperatureAtHeight` 原来每帧调用两次
+  （雨判断 + 雪分支），改为一次。
+- `EntityRenderer.addRainParticles`：去掉每帧 `BlockPos` 分配，直接用整数坐标。
+
+### build 32 内容（2026-12-12）
+- `EntityRenderer.renderRainSnow`：环境天气的配置读取与字符串比较（`isEnabled`、
+  `getStringValue().equals(...)`）提到 441 列循环外，每帧从约 900 次降为 1 次。
+- 紧凑顶点格式评估（未实施）：`BLOCK` 格式 28B = 位置 12 + 颜色 4 + UV 8 + 光照 4。
+  位置可改 SHORT（省 6B），但 UV 若改 SHORT，固定管线需要纹理矩阵缩放（否则 UV 越界），
+  破坏面大且带宽并非当前瓶颈（Adreno 750 大缓存 + 已 VAO/VBO），收益不确定，故不做。
+
+### build 33 内容（2026-12-12）
+- `ModelRenderer`：偏移量为 0 时跳过 `translate`/反向 `translate`；旋转分支与
+  `renderWithRotation` 中旋转点为 0 时同样跳过。每个模型部件每帧省 2–3 次无意义的
+  `glTranslatef`（实体渲染路径）。
+
+### build 34 内容（2026-12-12，模块系统）
+- `EventBus` 事件分发改为索引循环，热路径不再分配 Iterator。
+- `AbstractMod.onEnable/onDisable`：整张处理器表一次注册/注销
+  （`EventBus.checkClassAll`/`removeClassAll`），不再每个处理器清空一次全局分发缓存。
+- `AbstractBackgroundHudMod.formatText`：`%LABEL%` 替换按格式串/标签缓存，
+  每个 HUD 元素每帧只做一次 `%VALUE%` 替换。
+
+### build 35 内容（2026-12-12，模块 UI）
+- `ModsScreen.drawBackdrop`：客户端名的正则 `split` + `toUpperCase`、logo 的
+  `ResourceLocation` 全部缓存，不再每帧重建。
+- 每帧 GUI 路径的 `new ScaledResolution(mc)` 改用已缓存的 `ScaledResolution.get`：
+  `GuiIngame.renderGameOverlay`、`ModsScreen`、`SlotList`、`ModSettingsScreen`。
+
+### build 36 内容（2026-12-12，模块系统）
+- `KeybindSettings` 实体/方块实体距离缓存：`ConcurrentHashMap` → `IdentityHashMap`
+  （只在客户端线程访问，实体本身就是身份相等）。
+- 缓存默认值改为惰性求值：原来 `getOrDefault(entity, player.getDistanceToEntity(entity))`
+  每帧每实体都会先算一次距离，缓存等于白做还多两次哈希操作；现在命中时不再计算距离。
+
+### build 37 内容（2026-12-12，模块系统）
+- `RenderItem`：物品渲染事件与附魔特效事件对象复用，不再每次渲染新建
+  （掉落物每个可渲染 1–5 次，HUD/背包图标每次也都走这里）。
+
+### build 38 内容（2026-12-12，实体渲染强度拉满）
+- `RendererLivingEntity`：`getSwingProgress`（EntityLivingBaseFloatEvent3）、`renderName`
+  （EntityLivingBaseDoubleEvent1）事件复用；图层循环改索引循环。
+- `RenderFish`、`RenderTNTPrimed`：每帧事件对象复用。
+- `RenderItem.handleItemStack`：两个相机变换事件、实体手持物品事件复用；
+  删除两个分支里的 `translate(0,0,0)`/`rotate(0,…)`/`scale(1,1,1)` 纯空操作。
+
+### build 39 内容（2026-12-12，顶点写入路径）
+- `VertexFormat`：`getElement`/`getOffset` 增加数组镜像缓存（格式变更时失效），
+  去掉顶点热路径上的 `List.get` 装箱/间接寻址。
+- `WorldRenderer`：`begin()` 时快照 `vertexStride` 与偏移数组，每个顶点分量的
+  `vertexCount * nextOffset + getOffset()` 变成纯数组运算；`nextVertexFormatIndex`
+  的取模改为比较归零；`endVertex` 用快照的 stride。
+
 ### Vulkan 实验分支
 - 分支 `vulkan-experiment`（从 build 12 提交分出），提交 `fc8f065`。
 - 含 `com.cheatbreaker.client.util.VulkanProbe`（反射探测 LWJGL Vulkan 绑定、

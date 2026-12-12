@@ -18,6 +18,10 @@ import net.minecraft.util.ResourceLocation;
 public class RenderEntityItem extends Render<EntityItem> {
    public Random random = new Random();
    public RenderItem itemRenderer;
+   // Reused event objects (see RenderPlayer): one set per renderer instance.
+   private final IBakedModelFloatEvent1 modelEvent1 = new IBakedModelFloatEvent1(0.0F, null);
+   private final IBakedModelFloatEvent2 modelEvent2 = new IBakedModelFloatEvent2(0.0F, null);
+   private final EntityItemDoubleEvent itemEvent = new EntityItemDoubleEvent(null, 0.0, 0.0, 0.0);
 
    public RenderEntityItem(RenderManager renderManagerIn, RenderItem renderItem) {
       super(renderManagerIn);
@@ -41,14 +45,20 @@ public class RenderEntityItem extends Render<EntityItem> {
       GlStateManager.translate((float)d, (float)d2 + f3 + 0.25F * f4, (float)d3);
       if (isGui3d || this.renderManager.options != null) {
          float f5 = ((itemIn.getAge() + f) / 20.0F + itemIn.hoverStart) * (180.0F / (float)Math.PI);
-         IBakedModelFloatEvent1 bakedModelFloatEvent1 = new IBakedModelFloatEvent1(f5, bakedModel);
+         IBakedModelFloatEvent1 bakedModelFloatEvent1 = this.modelEvent1;
+         bakedModelFloatEvent1.floatValue = f5;
+         bakedModelFloatEvent1.bakedModel = bakedModel;
+         bakedModelFloatEvent1.setFlag(false);
          CheatBreaker.getInstance().getEventBus().handleEvent(bakedModelFloatEvent1);
          f5 = bakedModelFloatEvent1.getFloatValue();
          if (!bakedModelFloatEvent1.isFlag()) {
             GlStateManager.rotate(f5, 0.0F, 1.0F, 0.0F);
          }
 
-         IBakedModelFloatEvent2 bakedModelFloatEvent2 = new IBakedModelFloatEvent2(f5, bakedModel);
+         IBakedModelFloatEvent2 bakedModelFloatEvent2 = this.modelEvent2;
+         bakedModelFloatEvent2.floatValue = f5;
+         bakedModelFloatEvent2.bakedModel = bakedModel;
+         bakedModelFloatEvent2.setFlag(false);
          CheatBreaker.getInstance().getEventBus().handleEvent(bakedModelFloatEvent2);
       }
 
@@ -79,7 +89,12 @@ public class RenderEntityItem extends Render<EntityItem> {
    }
 
    public void doRender(EntityItem entity, double x, double y, double z, float entityYaw, float partialTicks) {
-      EntityItemDoubleEvent entityItemDoubleEvent = new EntityItemDoubleEvent(entity, x, y, z);
+      EntityItemDoubleEvent entityItemDoubleEvent = this.itemEvent;
+      entityItemDoubleEvent.entityItem = entity;
+      entityItemDoubleEvent.x = x;
+      entityItemDoubleEvent.y = y;
+      entityItemDoubleEvent.z = z;
+      entityItemDoubleEvent.setFlag(false);
       CheatBreaker.getInstance().getEventBus().handleEvent(entityItemDoubleEvent);
       if (!entityItemDoubleEvent.isFlag()) {
          ItemStack entityItem = entity.getEntityItem();

@@ -115,6 +115,8 @@ public abstract class PathNavigate {
       return this.currentPath;
    }
 
+   private final double[] pathVector = new double[3];
+
    public void onUpdateNavigation() {
       this.totalTicks++;
       if (!this.noPath()) {
@@ -122,29 +124,30 @@ public abstract class PathNavigate {
             this.pathFollow();
          } else if (this.currentPath != null && this.currentPath.getCurrentPathIndex() < this.currentPath.getCurrentPathLength()) {
             Vec3 entityPosition = this.getEntityPosition();
-            Vec3 vectorFromIndex = this.currentPath.getVectorFromIndex(this.theEntity, this.currentPath.getCurrentPathIndex());
-            if (entityPosition.yCoord > vectorFromIndex.yCoord
+            this.currentPath.getVectorFromIndex(this.theEntity, this.currentPath.getCurrentPathIndex(), this.pathVector);
+            if (entityPosition.yCoord > this.pathVector[1]
                && !this.theEntity.onGround
-               && MathHelper.floor_double(entityPosition.xCoord) == MathHelper.floor_double(vectorFromIndex.xCoord)
-               && MathHelper.floor_double(entityPosition.zCoord) == MathHelper.floor_double(vectorFromIndex.zCoord)) {
+               && MathHelper.floor_double(entityPosition.xCoord) == MathHelper.floor_double(this.pathVector[0])
+               && MathHelper.floor_double(entityPosition.zCoord) == MathHelper.floor_double(this.pathVector[2])) {
                this.currentPath.setCurrentPathIndex(this.currentPath.getCurrentPathIndex() + 1);
             }
          }
 
-         if (!this.noPath()) {
-            Vec3 position = this.currentPath.getPosition(this.theEntity);
-            if (position != null) {
-               AxisAlignedBB expand = new AxisAlignedBB(position.xCoord, position.yCoord, position.zCoord, position.xCoord, position.yCoord, position.zCoord).expand(0.5, 0.5, 0.5);
-               List collidingBoundingBoxes = this.worldObj.getCollidingBoundingBoxes(this.theEntity, expand.addCoord(0.0, -1.0, 0.0));
-               double d = -1.0;
-               expand = expand.offset(0.0, 1.0, 0.0);
+         if (!this.noPath() && this.currentPath.getCurrentPathIndex() < this.currentPath.getCurrentPathLength()) {
+            this.currentPath.getVectorFromIndex(this.theEntity, this.currentPath.getCurrentPathIndex(), this.pathVector);
+            double positionX = this.pathVector[0];
+            double positionY = this.pathVector[1];
+            double positionZ = this.pathVector[2];
+            AxisAlignedBB expand = new AxisAlignedBB(positionX, positionY, positionZ, positionX, positionY, positionZ).expand(0.5, 0.5, 0.5);
+            List collidingBoundingBoxes = this.worldObj.getCollidingBoundingBoxes(this.theEntity, expand.addCoord(0.0, -1.0, 0.0));
+            double d = -1.0;
+            expand = expand.offset(0.0, 1.0, 0.0);
 
-               for (AxisAlignedBB axisAlignedBB : (Iterable<AxisAlignedBB>)collidingBoundingBoxes) {
-                  d = axisAlignedBB.calculateYOffset(expand, d);
-               }
-
-               this.theEntity.getMoveHelper().setMoveTo(position.xCoord, position.yCoord + d, position.zCoord, this.speed);
+            for (AxisAlignedBB axisAlignedBB : (Iterable<AxisAlignedBB>)collidingBoundingBoxes) {
+               d = axisAlignedBB.calculateYOffset(expand, d);
             }
+
+            this.theEntity.getMoveHelper().setMoveTo(positionX, positionY + d, positionZ, this.speed);
          }
       }
    }
@@ -163,8 +166,11 @@ public abstract class PathNavigate {
       float f = this.theEntity.width * this.theEntity.width * this.heightRequirement;
 
       for (int currentPathIndex = this.currentPath.getCurrentPathIndex(); currentPathIndex < currentPathLength; currentPathIndex++) {
-         Vec3 vectorFromIndex = this.currentPath.getVectorFromIndex(this.theEntity, currentPathIndex);
-         if (entityPosition.squareDistanceTo(vectorFromIndex) < f) {
+         this.currentPath.getVectorFromIndex(this.theEntity, currentPathIndex, this.pathVector);
+         double dx = entityPosition.xCoord - this.pathVector[0];
+         double dy = entityPosition.yCoord - this.pathVector[1];
+         double dz = entityPosition.zCoord - this.pathVector[2];
+         if (dx * dx + dy * dy + dz * dz < f) {
             this.currentPath.setCurrentPathIndex(currentPathIndex + 1);
          }
       }
@@ -174,7 +180,8 @@ public abstract class PathNavigate {
       int n3 = n;
 
       for (int i = currentPathLength - 1; i >= this.currentPath.getCurrentPathIndex(); i--) {
-         if (this.isDirectPathBetweenPoints(entityPosition, this.currentPath.getVectorFromIndex(this.theEntity, i), n, n2, n3)) {
+         this.currentPath.getVectorFromIndex(this.theEntity, i, this.pathVector);
+         if (this.isDirectPathBetweenPoints(entityPosition, this.pathVector[0], this.pathVector[1], this.pathVector[2], n, n2, n3)) {
             this.currentPath.setCurrentPathIndex(i);
             break;
          }
@@ -214,4 +221,9 @@ public abstract class PathNavigate {
    }
 
    public abstract boolean isDirectPathBetweenPoints(Vec3 vec3, Vec3 vec32, int n, int n2, int n3);
+
+   /** Allocation-free variant used by the path following loops. */
+   public boolean isDirectPathBetweenPoints(Vec3 vec3, double x, double y, double z, int n, int n2, int n3) {
+      return this.isDirectPathBetweenPoints(vec3, new Vec3(x, y, z), n, n2, n3);
+   }
 }

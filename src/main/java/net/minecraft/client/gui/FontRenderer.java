@@ -369,14 +369,26 @@ public class FontRenderer implements IResourceManagerReloadListener {
       return this.renderString(text, x, y, color, dropShadow);
    }
 
+   // Reused per thread: drawString/getStringWidth run dozens of times per frame.
+   // The text is saved and restored so nested dispatches stay correct.
+   private static final ThreadLocal<StringEvent2> STRING_EVENT = ThreadLocal.withInitial(() -> new StringEvent2(""));
+
+   private static String dispatchStringEvent(String text) {
+      StringEvent2 event = STRING_EVENT.get();
+      String previous = event.text;
+      event.text = text;
+      CheatBreaker.getInstance().getEventBus().handleEvent(event);
+      String result = event.getText();
+      event.text = previous;
+      return result;
+   }
+
    public int renderString(String text, float x, float y, int color, boolean dropShadow) {
       if (text == null) {
          return 0;
       }
 
-      StringEvent2 stringEvent2 = new StringEvent2(text);
-      CheatBreaker.getInstance().getEventBus().handleEvent(stringEvent2);
-      text = stringEvent2.getText();
+      text = dispatchStringEvent(text);
       if (this.bidiFlag) {
          text = this.bidiReorder(text);
       }
@@ -404,9 +416,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
          return 0;
       }
 
-      StringEvent2 stringEvent2 = new StringEvent2(text);
-      CheatBreaker.getInstance().getEventBus().handleEvent(stringEvent2);
-      text = stringEvent2.getText();
+      text = dispatchStringEvent(text);
       float f = 0.0F;
       boolean flag = false;
 

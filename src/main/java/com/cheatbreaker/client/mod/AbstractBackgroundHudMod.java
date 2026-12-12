@@ -38,6 +38,11 @@ public abstract class AbstractBackgroundHudMod extends AbstractHudMod {
    public Setting backgroundColor;
    public Setting borderColor;
    public Setting showBackgroundValue;
+   // Cache for formatText: label substitution is only redone when the format
+   // string or the label actually changes.
+   private String cachedFormatSource;
+   private String cachedFormatLabel;
+   private String cachedFormatWithLabel = "";
 
    public abstract String getLabelText();
 
@@ -318,8 +323,17 @@ public abstract class AbstractBackgroundHudMod extends AbstractHudMod {
 
    public String formatText(String str) {
       try {
-         // Literal replace: replaceAll compiled two regexes per HUD element per frame.
-         return this.showBackgroundValue.getStringValue().replace("%LABEL%", this.getLabelText()).replace("%VALUE%", str);
+         // The format string and the label rarely change, but this runs for
+         // every HUD element every frame; only substitute %VALUE% per frame.
+         String format = this.showBackgroundValue.getStringValue();
+         String label = this.getLabelText();
+         if (!format.equals(this.cachedFormatSource) || !label.equals(this.cachedFormatLabel)) {
+            this.cachedFormatSource = format;
+            this.cachedFormatLabel = label;
+            this.cachedFormatWithLabel = format.replace("%LABEL%", label);
+         }
+
+         return this.cachedFormatWithLabel.replace("%VALUE%", str);
       } catch (NullPointerException e) {
          return "";
       }
